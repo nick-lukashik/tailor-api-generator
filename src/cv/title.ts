@@ -106,7 +106,7 @@ export function ruleTitle(vacancy: TitleSource): string {
         title
             .replace(/\bSr\.?(?=\s)/i, 'Senior')
             // D-152: level, role and an optional parenthesis; a product or team after a comma, dash or bar goes.
-            .split(/\s+[-|]\s+|,\s*/)[0]
+            .split(/\s+[-|]\s+|,\s*|:\s+/)[0]
             ?.replace(/\s+/g, ' ')
             .trim() ?? ''
     const seniority = (vacancy.seniority ?? '').toLowerCase()

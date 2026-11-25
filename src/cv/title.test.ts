@@ -107,6 +107,10 @@ describe('the title by rule', () => {
             'Senior Software Engineer',
         ],
         [
+            'Senior Software Engineer: Assets',
+            'Senior Software Engineer',
+        ],
+        [
             'Senior Full-Stack Engineer, Alpaca Connect',
             'Senior Full-Stack Engineer',
         ],
