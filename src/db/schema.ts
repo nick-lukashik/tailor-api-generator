@@ -1,7 +1,7 @@
 import { sql } from 'drizzle-orm'
 import { boolean, index, integer, jsonb, pgTable, real, text, timestamp, unique, uuid } from 'drizzle-orm/pg-core'
 import type { CompositionAnswer } from '../cv/cv-generation.schemas.js'
-import type { CvInputs } from '../cv/cv-inputs.js'
+import type { CvInputs, CvReport } from '../cv/cv-inputs.js'
 import type { MatchResult, ModelMatch } from '../match/match-format.js'
 import type { CvDocument } from '../tex/cv-document.js'
 
@@ -82,7 +82,7 @@ export const cvs = pgTable(
         applicationId: uuid('application_id').notNull(),
         vacancyId: uuid('vacancy_id').notNull(),
         version: integer('version').notNull(),
-        /** `queued`, `composing` (the model call), `rendering` (fit, PDF, upload), `ready`, `failed`. */
+        /** `queued`, `composing` (the model call), `checking` (the bullet check), `rendering` (fit, PDF, upload), `ready`, `failed`. */
         status: text('status').notNull(),
         failureCode: text('failure_code'),
         /** The match whose requirements and cases it follows. */
@@ -99,6 +99,10 @@ export const cvs = pgTable(
         inputs: jsonb('inputs').$type<CvInputs>(),
         /** The model's answer as it came. */
         answer: jsonb('answer').$type<CompositionAnswer>(),
+        /** The gateway's job of the current bullet-check call (D-153). */
+        checkJobId: text('check_job_id'),
+        /** The bullet check and the fit: what was flagged and what became of it, spare bullets added, builds. */
+        report: jsonb('report').$type<CvReport>(),
         /** The document the PDF was built from. */
         document: jsonb('document').$type<CvDocument>(),
         /** The CV's title: its headline and its file name. */

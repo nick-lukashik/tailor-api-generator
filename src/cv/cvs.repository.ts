@@ -5,7 +5,7 @@ import { cvs } from '../db/schema.js'
 import type { CvRow, Db, NewCv, Tx } from '../db/types.js'
 import type { CvDocument } from '../tex/cv-document.js'
 import type { CompositionAnswer } from './cv-generation.schemas.js'
-import type { CvInputs } from './cv-inputs.js'
+import type { CvInputs, CvReport } from './cv-inputs.js'
 
 type Executor = Db | Tx
 
@@ -13,6 +13,7 @@ type Executor = Db | Tx
 export const liveStatuses = [
     'queued',
     'composing',
+    'checking',
     'rendering',
 ] as const
 
@@ -86,7 +87,32 @@ export class CvsRepository {
             .where(eq(cvs.id, id))
     }
 
-    /** The model's answer is in: the rest is code and tailor-tex. */
+    async setCheckJob(id: string, checkJobId: string | null) {
+        await this.db
+            .update(cvs)
+            .set({
+                checkJobId,
+            })
+            .where(eq(cvs.id, id))
+    }
+
+    /** A round of the bullet check is in (or every round: `done`, then the rest is code and tailor-tex). */
+    async checked(id: string, report: CvReport, done: boolean) {
+        await this.db
+            .update(cvs)
+            .set({
+                report,
+                checkJobId: null,
+                ...(done
+                    ? {
+                          status: 'rendering',
+                      }
+                    : {}),
+            })
+            .where(and(eq(cvs.id, id), inArray(cvs.status, liveStatuses)))
+    }
+
+    /** The composition is in: the bullet check comes next. */
     async composed(
         id: string,
         values: {
@@ -99,7 +125,7 @@ export class CvsRepository {
             .update(cvs)
             .set({
                 ...values,
-                status: 'rendering',
+                status: 'checking',
             })
             .where(and(eq(cvs.id, id), inArray(cvs.status, liveStatuses)))
     }
@@ -114,6 +140,7 @@ export class CvsRepository {
             fileSize: number
             pages: number
             builds: number
+            report: CvReport
         },
     ): Promise<CvRow | undefined> {
         const [row] = await tx

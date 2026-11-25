@@ -57,6 +57,7 @@ export class CvsService {
             title: row.title,
             withAiOnly: row.withAiOnly,
             inputs: row.inputs ?? null,
+            report: row.report ?? null,
             pages: row.pages,
             file:
                 row.status === 'ready' && row.fileName && row.fileSize !== null

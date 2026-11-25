@@ -272,12 +272,29 @@ const KEYWORD_ROWS: [
     ],
 ]
 
+/** The keys a profile has: its skill items with their aliases and parts, and the technologies of its cases. */
+export function profileSkillKeys(rows: SkillRow[], technologies: string[] = []): Set<string> {
+    return new Set(
+        [
+            ...rows.flatMap(row =>
+                row.items.flatMap(item => [
+                    ...coveredKeys(item.name),
+                    ...item.aliases.map(skillKey),
+                ]),
+            ),
+            ...technologies.flatMap(coveredKeys),
+        ].filter(Boolean),
+    )
+}
+
 /**
  * The vacancy's skills as the CV prints them, by rule (no model reading):
  * the posting's spelling (D-140) when it is English, else the dictionary's
  * canonical name, else left out; every one goes in, technologies and
- * keywords alike (D-118, D-135, D-136), each once. A keyword goes to the row
- * its meaning fits, else the code's row for its kind.
+ * keywords alike (D-118, D-135, D-136), each once. Of a `oneOf` group only
+ * one is printed: the alternative the profile has, else the posting's first
+ * (D-153). A keyword goes to the row its meaning fits, else the code's row
+ * for its kind.
  */
 export function vacancySkillsOf(
     skills: {
@@ -285,12 +302,26 @@ export function vacancySkillsOf(
         canonical: string
         required: boolean
         kind: 'technology' | 'keyword'
+        oneOf?: string | null
     }[],
     rows: SkillRow[],
+    profileKeys: ReadonlySet<string> = profileSkillKeys(rows),
 ): VacancySkill[] {
     const labels = rows.map(row => row.label)
+    const has = (skill: { name: string; canonical: string }) =>
+        [
+            skill.name,
+            skill.canonical,
+        ].some(name => coveredKeys(name).some(key => profileKeys.has(key)))
+    const groupPick = new Map<string, (typeof skills)[number]>()
+    for (const skill of skills) {
+        if (!skill.oneOf) continue
+        const before = groupPick.get(skill.oneOf)
+        if (!before || (!has(before) && has(skill))) groupPick.set(skill.oneOf, skill)
+    }
     const seen = new Map<string, VacancySkill>()
     for (const skill of skills) {
+        if (skill.oneOf && groupPick.get(skill.oneOf) !== skill) continue
         const own = skill.name.trim()
         const name = isAscii(own) && skillKey(own) ? own : isAscii(skill.canonical.trim()) ? skill.canonical.trim() : ''
         const key = skillKey(name)
@@ -321,6 +352,52 @@ export function vacancySkillsOf(
     return [
         ...seen.values(),
     ]
+}
+
+/** The label of the vacancy's phrases in the CV's language (D-150). */
+export const DOMAIN_LABEL: Record<string, string> = {
+    en: 'Domain',
+    ru: 'Предметная область',
+}
+
+/** About two printed lines of the template after the label. */
+export const DOMAIN_MAX_CHARS = 190
+
+/**
+ * D-150: the vacancy's phrases (`kind: keyword`) the profile does not have
+ * go to one last row of their own instead of the technology rows, required
+ * ones first, cut so the row never takes more than two lines. A phrase the
+ * profile has stays in its row, in the posting's spelling.
+ */
+export function splitDomain(
+    vacancySkills: VacancySkill[],
+    profileKeys: ReadonlySet<string>,
+): {
+    inRows: VacancySkill[]
+    domain: string[]
+} {
+    const inRows: VacancySkill[] = []
+    const phrases: VacancySkill[] = []
+    for (const skill of vacancySkills) {
+        const known = coveredKeys(skill.name).some(key => profileKeys.has(key))
+        if (skill.kind === 'keyword' && !known) phrases.push(skill)
+        else inRows.push(skill)
+    }
+    const domain: string[] = []
+    let length = 0
+    for (const skill of [
+        ...phrases.filter(item => item.required),
+        ...phrases.filter(item => !item.required),
+    ]) {
+        const next = length + (domain.length ? 2 : 0) + skill.name.length
+        if (next > DOMAIN_MAX_CHARS) continue
+        domain.push(skill.name)
+        length = next
+    }
+    return {
+        inRows,
+        domain,
+    }
 }
 
 type Entity = {

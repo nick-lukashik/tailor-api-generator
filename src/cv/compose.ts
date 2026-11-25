@@ -1,7 +1,17 @@
 import type { ProfileDocument } from '../profile/profile.schemas.js'
 import type { Analysis, EmploymentPlan } from './analysis.js'
 import type { CompositionAnswer } from './cv-generation.schemas.js'
-import { skillKey, type TailoredSkillRow, tailorSkills, textSkillKeys, type VacancySkill } from './skills.js'
+import {
+    DOMAIN_LABEL,
+    DROPPABLE_BELOW,
+    profileSkillKeys,
+    skillKey,
+    splitDomain,
+    type TailoredSkillRow,
+    tailorSkills,
+    textSkillKeys,
+    type VacancySkill,
+} from './skills.js'
 
 /*
  * The composition applied in code (Work Finder's composition policy and
@@ -28,6 +38,8 @@ export type TailoredBullet = {
     score: number
     /** True when the rewrite broke a rule and the case's own text is printed. */
     sourced: boolean
+    /** A spare bullet beyond the quota: printed only while the page has room (D-149). */
+    extra?: boolean
 }
 
 export type TailoredJob = {
@@ -137,7 +149,12 @@ export function bulletVariants(
  * with the cases' own text. An employment the model left out gets the
  * suggestion. Only the fit prints fewer, down to the minimum.
  */
-export function composeJobs(plans: EmploymentPlan[], answer: CompositionAnswer['employments']): TailoredJob[] {
+export function composeJobs(
+    plans: EmploymentPlan[],
+    answer: CompositionAnswer['employments'],
+    extras: CompositionAnswer['extras'] = [],
+    extrasOf: (plan: EmploymentPlan) => number = () => 0,
+): TailoredJob[] {
     const usedCases = new Set<string>()
     const usedGroups = new Set<string>()
     const take = (item: ProfileCase) => {
@@ -146,13 +163,15 @@ export function composeJobs(plans: EmploymentPlan[], answer: CompositionAnswer['
         if (item.achievementGroup) usedGroups.add(item.achievementGroup)
         return true
     }
-    return plans.map(plan => {
-        const ranked = new Map(
+    const rankedOf = (plan: EmploymentPlan) =>
+        new Map(
             plan.ranked.map(entry => [
                 entry.item.id,
                 entry,
             ]),
         )
+    const jobs = plans.map(plan => {
+        const ranked = rankedOf(plan)
         const own = answer.find(entry => entry.employmentId === plan.employment.id)
         const bullets: TailoredBullet[] = []
         const add = (caseId: string, variants?: Variants) => {
@@ -178,6 +197,26 @@ export function composeJobs(plans: EmploymentPlan[], answer: CompositionAnswer['
             bullets,
         }
     })
+    // D-149: spare bullets once every employment has its chosen ones: the model's first, then the ranking.
+    plans.forEach((plan, index) => {
+        const job = jobs[index]
+        if (!job) return
+        const ranked = rankedOf(plan)
+        const limit = job.bullets.length + extrasOf(plan)
+        const addExtra = (caseId: string, variants?: Variants) => {
+            const entry = ranked.get(caseId)
+            if (!entry || job.bullets.length >= limit || !take(entry.item)) return
+            job.bullets.push({
+                caseId,
+                score: entry.score,
+                ...bulletVariants(entry.item, variants),
+                extra: true,
+            })
+        }
+        for (const bullet of extras) addExtra(bullet.caseId.trim(), bullet)
+        for (const entry of plan.ranked) addExtra(entry.item.id)
+    })
+    return jobs
 }
 
 /** A bullet's text for comparison: case, bold, hedges, punctuation and spacing aside. */
@@ -290,16 +329,57 @@ export function composeSummary(
 export const cvSkillRows = (profile: ProfileDocument, withAiOnly: boolean) =>
     profile.skills.filter(row => withAiOnly || !row.aiOnly).slice(0, 14)
 
-/** The skill rows of this vacancy, by rule (skills.ts): no model reading, the posting's spelling. */
-export const composeSkills = (
+/** The keys of what the person has: skill rows (all of them) and the technologies of active cases. */
+export const profileKeysOf = (profile: ProfileDocument) =>
+    profileSkillKeys(
+        profile.skills,
+        profile.cases.filter(item => item.active).flatMap(item => item.technologies),
+    )
+
+/**
+ * The skill rows of this vacancy, by rule (skills.ts): no model reading, the
+ * posting's spelling; the vacancy's phrases the profile lacks in a last row
+ * of their own (D-150).
+ */
+export function composeSkills(
     profile: ProfileDocument,
     withAiOnly: boolean,
     vacancySkills: VacancySkill[],
     analysis: Pick<Analysis, 'requirements'>,
-) =>
-    tailorSkills({
+): TailoredSkillRow[] {
+    const { inRows, domain } = splitDomain(vacancySkills, profileKeysOf(profile))
+    const rows = tailorSkills({
         rows: cvSkillRows(profile, withAiOnly),
         model: [],
-        vacancySkills,
+        vacancySkills: inRows,
         vacancyTechnologies: analysis.requirements.flatMap(requirement => requirement.technologies),
     })
+    if (!domain.length) return rows
+    return [
+        ...rows,
+        {
+            label: DOMAIN_LABEL[profile.settings.cvLocale] ?? 'Domain',
+            items: domain.map(name => ({
+                name,
+                // Never dropped by the fit: the row is already cut to two lines.
+                priority: DROPPABLE_BELOW,
+            })),
+        },
+    ]
+}
+
+/**
+ * The order spare bullets are tried in (D-149): those of the first two
+ * employments (the latest), in their order, then the others' by relevance.
+ */
+export function extrasOrder(jobs: TailoredJob[]): string[] {
+    const extras = (job: TailoredJob | undefined) => job?.bullets.filter(bullet => bullet.extra) ?? []
+    return [
+        ...extras(jobs[0]),
+        ...extras(jobs[1]),
+        ...jobs
+            .slice(2)
+            .flatMap(extras)
+            .sort((a, b) => b.score - a.score),
+    ].map(bullet => bullet.caseId)
+}

@@ -6,7 +6,7 @@ import { uuidv7 } from '../src/common/ids.js'
 import { cvFailedV1, cvReadyV1 } from '../src/cv/cv.events.js'
 import { matchRuns } from '../src/db/schema.js'
 import type { Vacancy } from '../src/vacancy/vacancy-format.js'
-import { aiProfile } from './fixtures/cv-profile.js'
+import { aiProfile, exampleCase } from './fixtures/cv-profile.js'
 import { card, vacancy } from './fixtures/match.js'
 import { eventually, OWNER, startApp, type TestApp } from './harness.js'
 import { TINY_PDF } from './stand-ins.js'
@@ -35,7 +35,49 @@ const composition = () => ({
             ],
         },
     ],
+    extras: [],
 })
+
+/** The bullet check: every bullet supported unless `flag` names it (with a rewrite unless `noRewrite`). */
+const checkAnswer = (user: string, flag: string[] = [], noRewrite = false) => {
+    const bullets = JSON.parse(user.split('<bullets>\n')[1]?.split('\n</bullets>')[0] ?? '[]') as {
+        caseId: string
+    }[]
+    return {
+        bullets: bullets.map(bullet => {
+            const flagged = flag.includes(bullet.caseId)
+            return {
+                caseId: bullet.caseId,
+                supported: !flagged,
+                problems: flagged
+                    ? [
+                          'mentoring is not in the case',
+                      ]
+                    : [],
+                rewrite:
+                    flagged && !noRewrite
+                        ? {
+                              full: 'Built the order API on PostgreSQL with typed contracts and careful migrations for releases.',
+                              compact: 'Built the order API on PostgreSQL with typed contracts.',
+                              minimal: 'Built the order API on PostgreSQL.',
+                          }
+                        : null,
+            }
+        }),
+    }
+}
+
+/** The gateway's answers by purpose: the composition, then the check. */
+const answers =
+    (check: (user: string) => unknown = user => checkAnswer(user)) =>
+    (request: {
+        metadata?: Record<string, string>
+        messages: {
+            content: string
+        }[]
+    }) => ({
+        output: request.metadata?.purpose === 'cv-check' ? check(request.messages[1]?.content ?? '') : composition(),
+    })
 
 describe('tailored CVs', () => {
     let t: TestApp
@@ -55,14 +97,21 @@ describe('tailored CVs', () => {
     })
 
     /** A vacancy, the owner's profile and a finished match of the two; the application's id. */
-    const given = async (document: Vacancy = vacancy()) => {
+    const given = async (
+        document: Vacancy = vacancy(),
+        options: {
+            extraCases?: number
+        } = {},
+    ) => {
         const vacancyId = uuidv7()
         const applicationId = uuidv7()
         const matchId = uuidv7()
         t.catalog.put(`/vacancies/${vacancyId}`, card(vacancyId, 3, document))
+        const profile = aiProfile()
+        for (let i = 0; i < (options.extraCases ?? 0); i++) profile.cases.push(exampleCase(`x${i}`, 'acme'))
         t.profile.put(`/profiles/${OWNER}`, {
             version: 7,
-            document: aiProfile(),
+            document: profile,
         })
         await t.db.insert(matchRuns).values({
             id: matchId,
@@ -118,9 +167,7 @@ describe('tailored CVs', () => {
         }, 20_000)
 
     it('makes a CV with one model call, fits it in tailor-tex, stores it and announces it', async () => {
-        t.llm.answer(() => ({
-            output: composition(),
-        }))
+        t.llm.answer(answers())
         const { vacancyId, applicationId, matchId } = await given()
         const person = await t.as()
         const requested = await person.post('/api/v1/cvs').send({
@@ -163,8 +210,11 @@ describe('tailored CVs', () => {
             'acme',
         ])
 
-        // One model call: the bullets and the summary, the person's own instructions last, no title or skills asked.
-        expect(t.llm.requests).toHaveLength(1)
+        // Two model calls: the bullets and the summary (the person's own instructions last, no title or skills asked), then the check.
+        expect(t.llm.requests.map(request => request.metadata?.purpose)).toEqual([
+            'cv-compose',
+            'cv-check',
+        ])
         const call = t.llm.requests[0]
         expect(call?.model).toBe('test-cv-model')
         expect(call?.metadata).toEqual({
@@ -174,7 +224,12 @@ describe('tailored CVs', () => {
         expect(Object.keys(call?.response_format.json_schema.schema.properties ?? {})).toEqual([
             'summary',
             'employments',
+            'extras',
         ])
+        expect(cv.report.check).toMatchObject({
+            rounds: 1,
+            flagged: [],
+        })
         expect(call?.messages[1]?.content).not.toContain('alex@example.com')
 
         // The document tailor-tex built: the rewritten bullet, the rows with the vacancy's skills, no AI row.
@@ -208,6 +263,13 @@ describe('tailored CVs', () => {
             ]),
         )
         expect(document.skills.map(row => row.label)).not.toContain('AI and LLM')
+        // A phrase of the vacancy the profile lacks goes to a last row of its own (D-150).
+        expect(document.skills.at(-1)).toEqual({
+            label: 'Domain',
+            items: [
+                'Distributed systems',
+            ],
+        })
 
         // The file: in storage, downloadable by the person, public under its name.
         const file = await person.get(`/api/v1/cvs/${cv.id}/file`)
@@ -260,9 +322,7 @@ describe('tailored CVs', () => {
     })
 
     it('prints the AI-only parts for a vacancy with AI requirements', async () => {
-        t.llm.answer(() => ({
-            output: composition(),
-        }))
+        t.llm.answer(answers())
         const { vacancyId, applicationId } = await given(
             vacancy({
                 aiRequirements: true,
@@ -287,6 +347,108 @@ describe('tailored CVs', () => {
         expect(document.skills.map(row => row.label)).toContain('AI and LLM')
     })
 
+    it('rewrites a bullet the check flags once, and prints the case’s text when the rewrite is flagged too', async () => {
+        const { vacancyId, applicationId } = await given()
+        const person = await t.as()
+        // Round 1 flags c2; its rewrite holds in round 2.
+        t.llm.answer(
+            answers(user =>
+                checkAnswer(
+                    user,
+                    user.includes('careful migrations for releases')
+                        ? []
+                        : [
+                              'c2',
+                          ],
+                ),
+            ),
+        )
+        const first = await finished(
+            (
+                await person.post('/api/v1/cvs').send({
+                    applicationId,
+                    vacancyId,
+                })
+            ).body.id,
+        )
+        expect(first.report.check).toMatchObject({
+            rounds: 2,
+            flagged: [
+                {
+                    caseId: 'c2',
+                    outcome: 'rewritten',
+                },
+            ],
+        })
+        const rendered = () =>
+            (
+                (t.tex.requests.findLast(item => item.route === 'render')?.document ?? {
+                    jobs: [],
+                }) as {
+                    jobs: {
+                        bullets: {
+                            id: string
+                            text: string
+                        }[]
+                    }[]
+                }
+            ).jobs.flatMap(job => job.bullets)
+        expect(rendered().find(bullet => bullet.id === 'c2')?.text).toBe(
+            'Built the order API on PostgreSQL with typed contracts and careful migrations for releases.',
+        )
+        // Both rounds flag it: the case's own text.
+        t.llm.answer(
+            answers(user =>
+                checkAnswer(user, [
+                    'c2',
+                ]),
+            ),
+        )
+        const second = await finished(
+            (
+                await person.post('/api/v1/cvs').send({
+                    applicationId,
+                    vacancyId,
+                })
+            ).body.id,
+        )
+        expect(second.report.check.flagged).toEqual([
+            {
+                caseId: 'c2',
+                problems: [
+                    'mentoring is not in the case',
+                ],
+                outcome: 'case_text',
+            },
+        ])
+        expect(rendered().find(bullet => bullet.id === 'c2')?.text).not.toContain('careful migrations')
+    })
+
+    it('fills the pages with spare bullets while there is room (D-149)', async () => {
+        t.llm.answer(answers())
+        const { vacancyId, applicationId } = await given(vacancy(), {
+            extraCases: 6,
+        })
+        // A half-empty second page: room for every spare bullet.
+        t.tex.answer(() => ({
+            status: 200,
+            pages: 2,
+            fill: 0.5,
+        }))
+        const cv = await finished(
+            (
+                await (await t.as()).post('/api/v1/cvs').send({
+                    applicationId,
+                    vacancyId,
+                })
+            ).body.id,
+        )
+        expect(cv.status).toBe('ready')
+        expect(cv.report.fit.extrasOffered).toBeGreaterThan(0)
+        expect(cv.report.fit.extrasAdded).toHaveLength(cv.report.fit.extrasOffered)
+        expect(cv.inputs.employments[0].extras).toBeGreaterThan(0)
+    })
+
     it('makes the master CV of a general vacancy without a model call', async () => {
         const { vacancyId, applicationId } = await given(
             vacancy({
@@ -309,9 +471,7 @@ describe('tailored CVs', () => {
     })
 
     it('queues builds on its side: never more than the 2 slots of tailor-tex at once', async () => {
-        t.llm.answer(() => ({
-            output: composition(),
-        }))
+        t.llm.answer(answers())
         t.tex.slow(150)
         const person = await t.as()
         const ids: string[] = []
@@ -329,9 +489,7 @@ describe('tailored CVs', () => {
     })
 
     it('fails for good when tailor-tex cannot build the document, and announces it', async () => {
-        t.llm.answer(() => ({
-            output: composition(),
-        }))
+        t.llm.answer(answers())
         t.tex.answer(() => ({
             status: 422,
         }))
@@ -363,9 +521,7 @@ describe('tailored CVs', () => {
     })
 
     it('a new version keeps the old one; one under way is returned instead of a second', async () => {
-        t.llm.answer(() => ({
-            output: composition(),
-        }))
+        t.llm.answer(answers())
         const { vacancyId, applicationId } = await given()
         const person = await t.as()
         const first = await person.post('/api/v1/cvs').send({
@@ -394,7 +550,7 @@ describe('tailored CVs', () => {
         ])
         const pub = await t.http().get(`/api/v1/cv/${applicationId}`)
         expect(pub.status).toBe(302)
-        expect(t.llm.requests).toHaveLength(2)
+        expect(t.llm.requests).toHaveLength(4)
     })
 
     it('refuses a CV before the vacancy has a match, and hides one person’s CVs from another', async () => {
@@ -408,9 +564,7 @@ describe('tailored CVs', () => {
             code: 'CONFLICT',
             reason: 'match_missing',
         })
-        t.llm.answer(() => ({
-            output: composition(),
-        }))
+        t.llm.answer(answers())
         const { vacancyId, applicationId } = await given()
         const requested = await person.post('/api/v1/cvs').send({
             applicationId,

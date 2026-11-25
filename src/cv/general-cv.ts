@@ -1,7 +1,7 @@
 import type { ProfileDocument } from '../profile/profile.schemas.js'
 import type { CvDocument } from '../tex/cv-document.js'
 import type { TailoredContent } from './compose.js'
-import { buildMasterCv, masterCases } from './master-cv.js'
+import { buildMasterCv, cvStackLine, masterCases } from './master-cv.js'
 import { bulletId, type FitState } from './tailored-cv.js'
 
 /*
@@ -63,6 +63,8 @@ export function buildGeneralCv(profile: ProfileDocument, content: TailoredConten
     const removed = new Set(state.removed)
     return {
         ...document,
+        // A general vacancy has no AI requirements: no AI items in the stack line (D-151).
+        stack: cvStackLine(document.stack, false),
         summary: state.summaryCompact ? content.summary.map(item => item.compact).filter(Boolean) : document.summary,
         jobs: document.jobs.map((job, jobIndex) => {
             const fixed = content.jobs[jobIndex]?.employment.fixedBullets.length ?? 0

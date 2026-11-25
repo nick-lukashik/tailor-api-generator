@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { aiProfile } from '../../test/fixtures/cv-profile.js'
 import type { CvDocument, CvMeasurement } from '../tex/cv-document.js'
 import type { TailoredContent } from './compose.js'
-import { fitCv, LINES_PER_PAGE, MAX_FIT_BUILDS, overflowLines } from './fitting.js'
+import { fitCv, growCv, LINES_PER_PAGE, MAX_FIT_BUILDS, overflowLines } from './fitting.js'
 import { buildTailoredCv, initialFitState } from './tailored-cv.js'
 
 const CHARS_PER_LINE = 50
@@ -108,6 +108,7 @@ const fitted = (tailored: TailoredContent, measure = measureOf(), maxPages = 1) 
                 buildTailoredCv(profile, tailored, state, {
                     headline: 'Backend Engineer',
                     keywords: [],
+                    withAiOnly: false,
                 }),
             bulletIds: new Map(
                 tailored.jobs.flatMap(job =>
@@ -129,6 +130,7 @@ describe('fitting a CV to its pages', () => {
             buildTailoredCv(aiProfile(), content(2), initialFitState(), {
                 headline: 'x',
                 keywords: [],
+                withAiOnly: false,
             }),
         )
         expect(overflowLines(measurement, 3)).toBe(0)
@@ -239,5 +241,112 @@ describe('fitting a CV to its pages', () => {
             fitted: false,
             code: 'cv_overfull',
         })
+    })
+})
+
+describe('the growth after the fit (D-149)', () => {
+    const measurement = (pages: number, lastFill: number) => ({
+        pages,
+        fill: [
+            ...Array.from(
+                {
+                    length: pages - 1,
+                },
+                () => 1,
+            ),
+            lastFill,
+        ],
+        sizeBytes: 1,
+        fits: true,
+        overfullPt: 0,
+        fontsOk: true,
+        blocks: [],
+        warnings: [],
+    })
+    const start = (removed: string[]) => ({
+        state: {
+            ...initialFitState(),
+            removed,
+        },
+        document: {} as never,
+        measurement: measurement(2, 0.4),
+    })
+
+    it('brings spare bullets back while the last page has room, and undoes a step that adds a page', async () => {
+        // Each spare bullet fills a tenth of the page; past 0.9 a third page starts.
+        const measure = async (document: { shown: number }) =>
+            0.4 + document.shown * 0.1 > 0.95 ? measurement(3, 0.1) : measurement(2, 0.4 + document.shown * 0.1)
+        const extras = [
+            'e1',
+            'e2',
+            'e3',
+            'e4',
+            'e5',
+            'e6',
+            'e7',
+            'e8',
+        ]
+        const grown = await growCv(
+            {
+                maxPages: 2,
+                build: state =>
+                    ({
+                        shown: extras.filter(id => !state.removed.includes(id)).length,
+                    }) as never,
+            },
+            measure as never,
+            start(extras),
+            extras,
+        )
+        expect(grown.added).toEqual([
+            'e1',
+            'e2',
+            'e3',
+            'e4',
+            'e5',
+        ])
+        expect(grown.measurement.pages).toBe(2)
+        expect(grown.state.removed).toEqual([
+            'e6',
+            'e7',
+            'e8',
+        ])
+    })
+
+    it('does nothing when the page is full or there is nothing to add', async () => {
+        const full = {
+            ...start([
+                'e1',
+            ]),
+            measurement: measurement(2, 0.9),
+        }
+        expect(
+            (
+                await growCv(
+                    {
+                        maxPages: 2,
+                        build: () => ({}) as never,
+                    },
+                    async () => measurement(2, 1),
+                    full,
+                    [
+                        'e1',
+                    ],
+                )
+            ).added,
+        ).toEqual([])
+        expect(
+            (
+                await growCv(
+                    {
+                        maxPages: 2,
+                        build: () => ({}) as never,
+                    },
+                    async () => measurement(2, 1),
+                    start([]),
+                    [],
+                )
+            ).builds,
+        ).toBe(0)
     })
 })

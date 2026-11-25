@@ -61,6 +61,22 @@ export function cvName(profile: ProfileDocument) {
     return name ? `${name.firstName} ${name.lastName}`.trim() : ''
 }
 
+/** An item of the stack line or a headline part that is about AI. */
+const AI_ITEM = /\b(ai|llms?|ml|genai|machine learning|agents?|rag|mcp)\b/i
+
+/**
+ * The stack line under the title (`TypeScript · React · AI/LLM`): its AI items
+ * only on a CV with the AI-only parts (D-151, D-137).
+ */
+export const cvStackLine = (stackLine: string, withAiOnly: boolean) =>
+    withAiOnly
+        ? stackLine
+        : stackLine
+              .split('·')
+              .map(item => item.trim())
+              .filter(item => item && !AI_ITEM.test(item))
+              .join(' · ')
+
 /** The first target role's headline, else the profile's own. */
 export const cvHeadline = (profile: ProfileDocument) =>
     profile.career.targetRoles[0]?.headline ?? profile.career.headline

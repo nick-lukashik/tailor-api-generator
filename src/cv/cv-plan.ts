@@ -5,20 +5,25 @@ import { type Analysis, analysisFromMatch, type EmploymentPlan, type MatchSource
 import {
     type BulletChanges,
     bulletChanges,
+    bulletVariants,
     composeJobs,
     composeSkills,
     composeSummary,
     cvSkillRows,
+    extrasOrder,
+    profileKeysOf,
     type TailoredContent,
+    type TailoredJob,
     tailoredSummarySource,
+    type Variants,
 } from './compose.js'
-import { compositionUserMessage, vacancyStack } from './cv.prompts.js'
+import { compositionUserMessage, extrasOf, vacancyStack } from './cv.prompts.js'
 import type { CompositionAnswer } from './cv-generation.schemas.js'
 import type { CvInputs } from './cv-inputs.js'
 import { buildGeneralCv, generalContent } from './general-cv.js'
 import { cvHeadline } from './master-cv.js'
 import { missingSkills, type VacancySkill, vacancySkillsOf } from './skills.js'
-import { buildTailoredCv, type FitState } from './tailored-cv.js'
+import { buildTailoredCv, type FitState, initialFitState } from './tailored-cv.js'
 import { cvTitle, ruleTitle } from './title.js'
 
 /*
@@ -57,7 +62,11 @@ export function planCv(input: { profile: ProfileDocument; vacancy: Vacancy; matc
         headline: cvHeadline(profile),
     })
     const plans = planEmployments(profile, vacancy.title ?? '', analysis)
-    const vacancySkills = vacancySkillsOf(vacancy.skills, cvSkillRows(profile, analysis.withAiOnly))
+    const vacancySkills = vacancySkillsOf(
+        vacancy.skills,
+        cvSkillRows(profile, analysis.withAiOnly),
+        profileKeysOf(profile),
+    )
     return {
         general: false,
         title,
@@ -91,6 +100,7 @@ export const inputsOf = (
     employments: plan.plans.map(item => ({
         employmentId: item.employment.id,
         target: item.quota.target,
+        extras: extrasOf(item),
         min: item.quota.min,
         suggested: item.suggested,
         offered: item.ranked.map(entry => entry.item.id),
@@ -101,19 +111,44 @@ export const inputsOf = (
 export type CvContent = {
     content: TailoredContent
     build: (state: FitState) => CvDocument
+    /** The fit starts with the spare bullets left out; the growth brings them back in this order (D-149). */
+    initial: FitState
+    extras: string[]
     headline: string
     changes: BulletChanges | null
     /** Vacancy skills no row prints: empty when D-118 holds. */
     missingSkills: string[]
 }
 
+/** A bullet's variants after the check (D-153): a rewrite, or null for the case's own text. */
+export type BulletOverrides = Record<string, Variants | null>
+
+/** The bullets the composition gives, after the code's own checks, as the bullet check reads them. */
+export function draftBullets(plan: CvPlan, answer: CompositionAnswer) {
+    return composeJobs(plan.plans, answer.employments, answer.extras, extrasOf).flatMap(job =>
+        job.bullets.map(bullet => ({
+            caseId: bullet.caseId,
+            ...bullet.variants,
+            sourced: bullet.sourced,
+        })),
+    )
+}
+
 /** The content and the document builder: the model's bullets and summary, the code's title and rows. */
-export function contentOf(plan: CvPlan, profile: ProfileDocument, vacancy: Vacancy, answer: CompositionAnswer | null) {
+export function contentOf(
+    plan: CvPlan,
+    profile: ProfileDocument,
+    vacancy: Vacancy,
+    answer: CompositionAnswer | null,
+    overrides: BulletOverrides = {},
+) {
     if (plan.general || !answer) {
         const content = generalContent(profile)
         return {
             content,
             build: (state: FitState) => buildGeneralCv(profile, content, state),
+            initial: initialFitState(),
+            extras: [],
             headline: plan.title,
             changes: null,
             missingSkills: [],
@@ -122,11 +157,12 @@ export function contentOf(plan: CvPlan, profile: ProfileDocument, vacancy: Vacan
     const { analysis } = plan
     const content: TailoredContent = {
         summary: composeSummary(profile, analysis.withAiOnly, answer.summary),
-        jobs: composeJobs(plan.plans, answer.employments),
+        jobs: withOverrides(composeJobs(plan.plans, answer.employments, answer.extras, extrasOf), profile, overrides),
         skills: composeSkills(profile, analysis.withAiOnly, plan.vacancySkills, analysis),
     }
     const meta = {
         headline: plan.title,
+        withAiOnly: analysis.withAiOnly,
         keywords: [
             ...plan.vacancySkills.map(skill => skill.name),
             ...cvSkillRows(profile, analysis.withAiOnly).flatMap(row =>
@@ -134,11 +170,38 @@ export function contentOf(plan: CvPlan, profile: ProfileDocument, vacancy: Vacan
             ),
         ],
     }
+    const extras = extrasOrder(content.jobs)
     return {
         content,
         build: (state: FitState) => buildTailoredCv(profile, content, state, meta),
+        initial: {
+            ...initialFitState(),
+            removed: extras,
+        },
+        extras,
         headline: plan.title,
         changes: bulletChanges(content.jobs, profile.cases, vacancyStack(vacancy, analysis)),
         missingSkills: missingSkills(content.skills, plan.vacancySkills).map(skill => skill.name),
     } satisfies CvContent
+}
+
+/** The checked bullets in place of the composed ones; a null override prints the case's own text. */
+function withOverrides(jobs: TailoredJob[], profile: ProfileDocument, overrides: BulletOverrides): TailoredJob[] {
+    const cases = new Map(
+        profile.cases.map(item => [
+            item.id,
+            item,
+        ]),
+    )
+    return jobs.map(job => ({
+        ...job,
+        bullets: job.bullets.map(bullet => {
+            const item = cases.get(bullet.caseId)
+            if (!item || !(bullet.caseId in overrides)) return bullet
+            return {
+                ...bullet,
+                ...bulletVariants(item, overrides[bullet.caseId] ?? undefined),
+            }
+        }),
+    }))
 }

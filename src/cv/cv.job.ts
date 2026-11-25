@@ -16,22 +16,30 @@ import { enqueueEvent } from '../common/messaging/outbox.js'
 import { OutboxRelay } from '../common/messaging/outbox-relay.js'
 import { Metrics } from '../common/metrics/metrics.js'
 import type { CvRow, Db, Tx } from '../db/types.js'
-import { LlmGatewayClient } from '../llm/llm-gateway.client.js'
+import { LlmGatewayClient, type StructuredCall } from '../llm/llm-gateway.client.js'
 import { type Completion, classifyJobError, LlmCallError, readCompletion } from '../llm/llm-gateway.js'
 import { MatchesRepository } from '../match/matches.repository.js'
 import type { ProfileDocument } from '../profile/profile.schemas.js'
 import { FileStorage, StorageError } from '../storage/file-storage.js'
 import type { CvDocument, CvMeasurement } from '../tex/cv-document.js'
 import { TailorTexClient } from '../tex/tailor-tex.client.js'
+import { checkOutcome, toCheck, toRecheck } from './bullet-check.js'
 import { cvFailedV1, cvReadyV1 } from './cv.events.js'
-import { compositionSystemPrompt } from './cv.prompts.js'
+import { CHECK_SYSTEM_PROMPT, checkUserMessage, compositionSystemPrompt } from './cv.prompts.js'
 import { cvFileName } from './cv-file-name.js'
-import { type CompositionAnswer, compositionAnswerSchema } from './cv-generation.schemas.js'
-import { type CvPlan, contentOf, inputsOf, planCv } from './cv-plan.js'
+import { type BulletCheck, bulletCheckSchema, compositionAnswerSchema } from './cv-generation.schemas.js'
+import type { CvReport } from './cv-inputs.js'
+import { type CvContent, contentOf, draftBullets, inputsOf, planCv } from './cv-plan.js'
 import { CvsRepository } from './cvs.repository.js'
-import { fitCv } from './fitting.js'
+import { fitCv, growCv } from './fitting.js'
 import { cvName, masterCvIssues } from './master-cv.js'
 import { bulletId, initialFitState } from './tailored-cv.js'
+
+/** The report while the fit has not run yet. */
+const reportOf = (check: CvReport['check']): CvReport => ({
+    check,
+    fit: null,
+})
 
 export const CV_QUEUE = 'generator.cv'
 
@@ -239,21 +247,66 @@ export class CvJob implements OnModuleInit, OnApplicationBootstrap {
 
         let answer = row.answer ?? null
         if (!plan.general && !answer) {
-            const completion = await this.compose(row, plan, profile.document, signal)
+            const completion = await this.call(
+                row,
+                'llmJobId',
+                {
+                    system: compositionSystemPrompt(profile.document.settings.promptAdditions.cv),
+                    user: plan.message ?? '',
+                    schema: compositionAnswerSchema,
+                    schemaName: 'cv_composition',
+                    purpose: 'cv-compose',
+                },
+                signal,
+            )
             answer = completion.output
             await this.repository.composed(row.id, {
                 answer,
                 promptTokens: completion.promptTokens ?? null,
                 completionTokens: completion.completionTokens ?? null,
             })
-        } else if (row.status === 'composing')
-            await this.repository.composed(row.id, {
-                answer,
-                promptTokens: row.promptTokens,
-                completionTokens: row.completionTokens,
-            })
+        }
 
-        const made = contentOf(plan, profile.document, card.document, answer)
+        // D-153: every bullet checked against its case; a flagged one rewritten once, then the case's text.
+        const drafts = answer && !plan.general ? draftBullets(plan, answer) : []
+        const answers = [
+            ...((row.report?.check.answers ?? []) as BulletCheck[]),
+        ]
+        const ask = async (bullets: ReturnType<typeof toCheck>) =>
+            (
+                await this.call(
+                    row,
+                    'checkJobId',
+                    {
+                        system: CHECK_SYSTEM_PROMPT,
+                        user: checkUserMessage(bullets, profile.document),
+                        schema: bulletCheckSchema,
+                        schemaName: 'cv_bullet_check',
+                        purpose: 'cv-check',
+                    },
+                    signal,
+                )
+            ).output
+        const first = answers[0]
+        if (!first && toCheck(drafts).length) {
+            answers.push(await ask(toCheck(drafts)))
+            await this.repository.checked(row.id, reportOf(checkOutcome(drafts, answers).check), false)
+        }
+        const recheck = answers[0] ? toRecheck(answers[0], drafts) : []
+        if (answers.length === 1 && recheck.length) answers.push(await ask(recheck))
+        const outcome = checkOutcome(drafts, answers)
+        await this.repository.checked(row.id, reportOf(outcome.check), true)
+        if (outcome.check.flagged.length)
+            this.logger.warn(
+                {
+                    cvId: row.id,
+                    flagged: outcome.check.flagged.length,
+                    toCaseText: outcome.check.flagged.filter(item => item.outcome === 'case_text').length,
+                },
+                'CV bullets flagged by the check',
+            )
+
+        const made = contentOf(plan, profile.document, card.document, answer, outcome.overrides)
         if (made.changes && !made.changes.tailored)
             this.logger.warn(
                 {
@@ -272,8 +325,20 @@ export class CvJob implements OnModuleInit, OnApplicationBootstrap {
                 'Vacancy skills missing from the CV',
             )
         const file = await this.render(row, profile.document, made, signal)
+        const report = {
+            check: outcome.check,
+            fit: file.fit,
+        }
         const saved = await this.db.transaction(async tx => {
-            const ready = await this.repository.ready(tx, row.id, file)
+            const ready = await this.repository.ready(tx, row.id, {
+                document: file.document,
+                fileKey: file.fileKey,
+                fileName: file.fileName,
+                fileSize: file.fileSize,
+                pages: file.pages,
+                builds: file.builds,
+                report,
+            })
             if (!ready?.finishedAt) return false
             await enqueueEvent(
                 tx,
@@ -301,29 +366,31 @@ export class CvJob implements OnModuleInit, OnApplicationBootstrap {
         if (saved) this.relay.kick()
     }
 
-    /** The model's answer: a new gateway job, or the one this version already has. */
-    private async compose(
+    /** One model call through the gateway's jobs: a new job, or the one the version already has in `field`. */
+    private async call<T>(
         row: CvRow,
-        plan: CvPlan,
-        profile: ProfileDocument,
+        field: 'llmJobId' | 'checkJobId',
+        call: Omit<StructuredCall, 'model' | 'reasoningEffort' | 'schema'> & {
+            schema: z.ZodType<T>
+        },
         signal: AbortSignal,
-    ): Promise<Completion<CompositionAnswer>> {
-        let llmJobId = row.llmJobId
+    ): Promise<Completion<T>> {
+        const save = (id: string | null) =>
+            field === 'llmJobId' ? this.repository.setLlmJob(row.id, id) : this.repository.setCheckJob(row.id, id)
+        let llmJobId = row[field]
         if (!llmJobId) {
             llmJobId = await this.llm.submit(
                 {
+                    ...call,
                     model: row.model,
                     reasoningEffort: row.effort,
-                    system: compositionSystemPrompt(profile.settings.promptAdditions.cv),
-                    user: plan.message ?? '',
-                    schema: compositionAnswerSchema,
-                    schemaName: 'cv_composition',
-                    purpose: 'cv-compose',
                 },
                 signal,
             )
-            await this.repository.setLlmJob(row.id, llmJobId)
+            await save(llmJobId)
         }
+        // The id is used once: a later call of the same field (round 2 of the check) starts its own job.
+        row[field] = null
         const deadline = Date.now() + WAIT_MS
         for (;;) {
             let job: Awaited<ReturnType<LlmGatewayClient['job']>>
@@ -331,14 +398,14 @@ export class CvJob implements OnModuleInit, OnApplicationBootstrap {
                 job = await this.llm.job(llmJobId, signal)
             } catch (error) {
                 if (error instanceof LlmCallError && error.code === 'llm_job_lost') {
-                    await this.repository.setLlmJob(row.id, null)
+                    await save(null)
                     throw new CvStepError('llm_job_lost', true)
                 }
                 throw error
             }
-            if (job.status === 'succeeded') return readCompletion(job.result, compositionAnswerSchema)
+            if (job.status === 'succeeded') return readCompletion(job.result, call.schema)
             if (job.status === 'failed') {
-                await this.repository.setLlmJob(row.id, null)
+                await save(null)
                 throw classifyJobError(job.error)
             }
             if (signal.aborted || Date.now() > deadline) throw new CvStepError('still_running', true)
@@ -347,12 +414,7 @@ export class CvJob implements OnModuleInit, OnApplicationBootstrap {
     }
 
     /** The document checked, fitted to the pages, built and stored. */
-    private async render(
-        row: CvRow,
-        profile: ProfileDocument,
-        made: ReturnType<typeof contentOf>,
-        signal: AbortSignal,
-    ) {
+    private async render(row: CvRow, profile: ProfileDocument, made: CvContent, signal: AbortSignal) {
         const caseIndex = new Map(
             profile.cases.map((item, index) => [
                 item.id,
@@ -371,6 +433,17 @@ export class CvJob implements OnModuleInit, OnApplicationBootstrap {
             throw new CvStepError('cv_invalid_document', false)
         }
         const maxPages = profile.settings.maxPages
+        const measure = (document: CvDocument): Promise<CvMeasurement> =>
+            this.tex
+                .measure(
+                    {
+                        document,
+                        template: TEMPLATE,
+                        maxPages,
+                    },
+                    signal,
+                )
+                .catch(texFailure)
         const fit = await fitCv(
             {
                 content: made.content,
@@ -385,24 +458,24 @@ export class CvJob implements OnModuleInit, OnApplicationBootstrap {
                     ),
                 ),
             },
-            (document: CvDocument): Promise<CvMeasurement> =>
-                this.tex
-                    .measure(
-                        {
-                            document,
-                            template: TEMPLATE,
-                            maxPages,
-                        },
-                        signal,
-                    )
-                    .catch(texFailure),
-            initialFitState(),
+            measure,
+            made.initial,
         )
         if (!fit.fitted) throw new CvStepError(fit.code, false)
+        // D-149: the pages filled with spare bullets while there is room.
+        const grown = await growCv(
+            {
+                build: made.build,
+                maxPages,
+            },
+            measure,
+            fit,
+            made.extras,
+        )
         const rendered = await this.tex
             .render(
                 {
-                    document: fit.document,
+                    document: grown.document,
                     template: TEMPLATE,
                     maxPages,
                 },
@@ -420,13 +493,21 @@ export class CvJob implements OnModuleInit, OnApplicationBootstrap {
                 },
                 'CV taken with a line slightly over the margin',
             )
+        const pages = rendered.pages ?? grown.measurement.pages
         return {
-            document: fit.document,
+            document: grown.document,
             fileKey,
             fileName: cvFileName(cvName(profile), made.headline),
             fileSize: pdf.length,
-            pages: rendered.pages ?? fit.measurement.pages,
-            builds: fit.builds + 1,
+            pages,
+            builds: fit.builds + grown.builds + 1,
+            fit: {
+                builds: fit.builds + grown.builds + 1,
+                nearMiss: fit.nearMiss,
+                extrasOffered: made.extras.length,
+                extrasAdded: grown.added,
+                lastPageFill: grown.measurement.fill[grown.measurement.pages - 1] ?? 0,
+            },
         }
     }
 

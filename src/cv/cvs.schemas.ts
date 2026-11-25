@@ -1,9 +1,10 @@
 import { z } from 'zod'
-import { cvInputsSchema } from './cv-inputs.js'
+import { cvInputsSchema, cvReportSchema } from './cv-inputs.js'
 
 export const cvStatuses = [
     'queued',
     'composing',
+    'checking',
     'rendering',
     'ready',
     'failed',
@@ -46,6 +47,8 @@ export const cvSchema = z
         withAiOnly: z.boolean().nullable(),
         /** What code decided before the model call; null until planned. */
         inputs: cvInputsSchema.nullable(),
+        /** The bullet check (D-153) and the fit (D-149); null until checked. */
+        report: cvReportSchema.nullable(),
         pages: z.int().nullable(),
         file: z
             .object({

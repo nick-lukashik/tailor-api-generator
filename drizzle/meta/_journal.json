@@ -15,6 +15,13 @@
       "when": 1795603903361,
       "tag": "0001_cvs",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1795606052374,
+      "tag": "0002_cv_check_report",
+      "breakpoints": true
     }
   ]
 }

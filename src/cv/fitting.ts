@@ -339,3 +339,69 @@ export async function fitCv(
         builds: history.length,
     }
 }
+
+/** D-149: the last page counts as filled from this share of its lines. */
+export const GROW_FILL = 0.85
+/** Builds the growth may take after the fit. */
+export const MAX_GROW_BUILDS = 6
+/** Printed lines a spare bullet takes, its spacing included, for the estimate of how many fit. */
+const LINES_PER_BULLET = 2.6
+
+/** Free lines left on the allowed pages. */
+export const freeLines = (measurement: CvMeasurement, maxPages: number) =>
+    Math.max(0, maxPages - measurement.pages) * LINES_PER_PAGE
+    + (1 - (measurement.fill[measurement.pages - 1] ?? 1)) * LINES_PER_PAGE
+
+export type GrowResult = {
+    state: FitState
+    document: CvDocument
+    measurement: CvMeasurement
+    builds: number
+    added: string[]
+}
+
+/**
+ * D-149: the CV always fills its pages. After the fit, while the last page
+ * is under GROW_FILL and spare bullets are left, it brings back as many as
+ * the free lines should hold (`extras`, in order); a step that adds a page or
+ * an overfull line is undone and the next step takes half as many.
+ */
+export async function growCv(
+    input: Pick<FitInput, 'build' | 'maxPages'>,
+    measure: (document: CvDocument) => Promise<CvMeasurement>,
+    start: Omit<GrowResult, 'builds' | 'added'>,
+    extras: string[],
+): Promise<GrowResult> {
+    let best = start
+    const added: string[] = []
+    let pending = extras.filter(id => start.state.removed.includes(id))
+    let cap = Number.POSITIVE_INFINITY
+    let builds = 0
+    while (pending.length && builds < MAX_GROW_BUILDS && cap >= 1) {
+        const free = freeLines(best.measurement, input.maxPages)
+        if (free < (1 - GROW_FILL) * LINES_PER_PAGE) break
+        const count = Math.max(1, Math.min(cap, Math.floor(free / LINES_PER_BULLET), pending.length))
+        const trying = pending.slice(0, count)
+        const state: FitState = {
+            ...best.state,
+            removed: best.state.removed.filter(id => !trying.includes(id)),
+        }
+        const document = input.build(state)
+        const measurement = await measure(document)
+        builds++
+        if (measurement.pages <= input.maxPages && measurement.overfullPt <= OVERFULL_TOLERANCE_PT) {
+            best = {
+                state,
+                document,
+                measurement,
+            }
+            added.push(...trying)
+            pending = pending.slice(count)
+        } else cap = Math.floor(count / 2)
+    }
+    return {
+        ...best,
+        builds,
+        added,
+    }
+}

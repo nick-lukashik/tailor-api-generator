@@ -245,6 +245,8 @@ export const TINY_PDF = Buffer.from(
 type TexReply = {
     status: number
     pages?: number
+    /** Fill of every page, 0.8 by default. */
+    fill?: number
 }
 
 /**
@@ -323,7 +325,7 @@ export async function startTex() {
                             {
                                 length: pages,
                             },
-                            () => 0.8,
+                            () => reply.fill ?? 0.8,
                         ),
                         sizeBytes: TINY_PDF.length,
                         fits: pages <= (body.maxPages ?? 2),

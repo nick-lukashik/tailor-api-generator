@@ -76,12 +76,12 @@ export type TitleSource = {
 const escapeRegex = (value: string) => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 
 /**
- * The CV's title by rule, in place of the model's (D-146 step 1.4): the
- * posting's title in plain English without the job's terms (location, remote,
- * contract) and with `Senior` in front unless it states a level or the
- * vacancy is middle; a title that is not English, is entry-level or too long
- * becomes a standard name from the vacancy's role and main technology
- * (`Senior Backend Engineer (Python)`).
+ * The CV's title by rule, in place of the model's (step 1.4): the posting's
+ * title in plain English without the job's terms (location, remote, contract)
+ * and without a product or team after a comma or dash (D-152), with `Senior`
+ * in front unless it states a level or the vacancy is middle; a title that is
+ * not English, is entry-level or too long becomes a standard name from the
+ * vacancy's role and main technology (`Senior Backend Engineer (Python)`).
  */
 export function ruleTitle(vacancy: TitleSource): string {
     const places = [
@@ -102,12 +102,13 @@ export function ruleTitle(vacancy: TitleSource): string {
         if (!match?.[1] || !match[2] || !aboutTerms(match[2])) break
         title = match[1].trim()
     }
-    title = title
-        .replace(/\bSr\.?(?=\s)/i, 'Senior')
-        // `Engineer - Payments` and `Engineer | Payments` read as `Engineer, Payments`.
-        .replace(/\s+[-|]\s+/g, ', ')
-        .replace(/\s+/g, ' ')
-        .trim()
+    title =
+        title
+            .replace(/\bSr\.?(?=\s)/i, 'Senior')
+            // D-152: level, role and an optional parenthesis; a product or team after a comma, dash or bar goes.
+            .split(/\s+[-|]\s+|,\s*/)[0]
+            ?.replace(/\s+/g, ' ')
+            .trim() ?? ''
     const seniority = (vacancy.seniority ?? '').toLowerCase()
     const level = seniority === 'lead' || seniority === 'principal' || seniority === 'staff' ? 'Lead' : 'Senior'
     const standard = () => {
@@ -118,9 +119,5 @@ export function ruleTitle(vacancy: TitleSource): string {
     }
     if (!title || !PRINTABLE_ASCII.test(title) || !/[A-Za-z]/.test(title) || ENTRY_LEVEL.test(title)) return standard()
     if (!STATED_LEVEL.test(title) && !seniority.startsWith('mid')) title = `Senior ${title}`
-    if (title.length > CV_TITLE_MAX) {
-        const head = title.split(',')[0]?.trim() ?? ''
-        title = head.length <= CV_TITLE_MAX ? head : ''
-    }
     return validCvTitle(title) ?? standard()
 }

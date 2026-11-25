@@ -1,7 +1,7 @@
 import type { ProfileDocument } from '../profile/profile.schemas.js'
 import type { CvDocument } from '../tex/cv-document.js'
 import type { TailoredContent, VariantName } from './compose.js'
-import { BULLET_ID_MAX, cvDates, cvFrame } from './master-cv.js'
+import { BULLET_ID_MAX, cvDates, cvFrame, cvStackLine } from './master-cv.js'
 import { DROPPABLE_BELOW } from './skills.js'
 
 /** What the fit changed: shorter summary and bullets, bullets left out, skills dropped from a row that wraps. */
@@ -51,6 +51,8 @@ export function buildTailoredCv(
     meta: {
         headline: string
         keywords: string[]
+        /** The AI-only parts are in (D-137): the stack line keeps its AI items. */
+        withAiOnly: boolean
     },
 ): CvDocument {
     const caseIndex = new Map(
@@ -63,7 +65,7 @@ export function buildTailoredCv(
     return {
         ...cvFrame(profile),
         headline: meta.headline,
-        stack: profile.career.stackLine.slice(0, 160),
+        stack: cvStackLine(profile.career.stackLine, meta.withAiOnly).slice(0, 160),
         summary: content.summary.map(item => (state.summaryCompact ? item.compact : item.full)).filter(Boolean),
         skills: content.skills
             .map((row, index) => ({
