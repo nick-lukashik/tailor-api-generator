@@ -1,8 +1,8 @@
 {
-    "name": "nest-starter",
+    "name": "tailor-api-generator",
     "version": "0.1.0",
     "private": true,
-    "description": "NestJS service starter: HTTP, config, logs, health, metrics, Postgres + Drizzle",
+    "description": "Tailor: matching a person's profile to a vacancy, then the CV and the letter",
     "type": "module",
     "packageManager": "pnpm@12.23.0",
     "engines": {
