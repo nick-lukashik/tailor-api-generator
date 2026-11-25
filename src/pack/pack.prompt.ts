@@ -193,6 +193,7 @@ export function packCheckUserMessage(
         ),
         block('candidate', {
             summary: profile.summary.map(paragraph => withoutNames(paragraph.full, profile)),
+            story: JSON.parse(withoutNames(JSON.stringify(profile.story), profile)),
             applicationFacts: profile.applicationFacts,
             answers: profile.answers.map(answer => ({
                 questionClass: answer.questionClass,
