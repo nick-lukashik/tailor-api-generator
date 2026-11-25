@@ -83,6 +83,11 @@ const ALIAS_GROUPS = [
         'golang',
         'go',
     ],
+    [
+        'oauth',
+        'oauth20',
+        'oauth2',
+    ],
 ]
 
 /** One key per technology: `React.js`, `react` and `ReactJS` are the same skill. */

@@ -64,6 +64,7 @@ describe('skill rows of a tailored CV', () => {
         expect(skillKey('K8s')).toBe(skillKey('Kubernetes'))
         expect(skillKey('Postgres')).toBe(skillKey('PostgreSQL'))
         expect(skillKey('C#')).not.toBe(skillKey('C'))
+        expect(skillKey('OAuth 2.0')).toBe(skillKey('OAuth'))
     })
 
     it('covers every vacancy skill in the most fitting row, in its spelling (D-118)', () => {
