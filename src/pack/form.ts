@@ -168,26 +168,31 @@ export function standardAnswer(field: ApplyField, profile: ProfileDocument): Res
             'facts',
             'eeo',
         )
-    if (/\b(first ?name|given name|fname)\b/.test(text)) return resolved(name?.firstName ?? '', 'profile')
-    if (/\b(last ?name|surname|family name|lname)\b/.test(text)) return resolved(name?.lastName ?? '', 'profile')
-    if (
-        key === 'name'
-        || [
-            'name',
-            'full name',
-            'your name',
-            'legal name',
-            'full legal name',
-        ].includes(label)
-    )
-        return resolved(name ? `${name.firstName} ${name.lastName}`.trim() : '', 'profile')
-    if (/\be ?mail\b/.test(text)) return resolved(person.email ?? '', 'profile')
-    if (/\b(phone|mobile|telephone)\b/.test(text)) return resolved(person.phone?.display ?? '', 'profile')
-    if (/linkedin/.test(text)) return resolved(linkOf(profile, 'linkedin'), 'profile')
-    if (/github/.test(text)) return resolved(linkOf(profile, 'github'), 'profile')
-    if (/telegram/.test(text)) return resolved(person.telegram ? `@${person.telegram}` : '', 'profile')
-    if (/\b(website|portfolio|personal site|homepage)\b/.test(text))
-        return resolved(linkOf(profile, 'website', 'portfolio'), 'profile')
+    // A yes/no question that mentions a word of a contact field (`mobile apps`, `email campaigns`) is not that field.
+    const asks = /^(do|does|did|are|is|have|has|will|would|can|could)\b/.test(label)
+    if (!asks) {
+        if (/\b(first ?name|given name|fname)\b/.test(text)) return resolved(name?.firstName ?? '', 'profile')
+        if (/\b(last ?name|surname|family name|lname)\b/.test(text)) return resolved(name?.lastName ?? '', 'profile')
+        if (
+            key === 'name'
+            || [
+                'name',
+                'full name',
+                'your name',
+                'legal name',
+                'full legal name',
+            ].includes(label)
+        )
+            return resolved(name ? `${name.firstName} ${name.lastName}`.trim() : '', 'profile')
+        if (/\be ?mail\b/.test(text)) return resolved(person.email ?? '', 'profile')
+        if (/\b(phone|telephone)\b|\bmobile( number)?$/.test(text))
+            return resolved(person.phone?.display ?? '', 'profile')
+        if (/linkedin/.test(text)) return resolved(linkOf(profile, 'linkedin'), 'profile')
+        if (/github/.test(text)) return resolved(linkOf(profile, 'github'), 'profile')
+        if (/telegram/.test(text)) return resolved(person.telegram ? `@${person.telegram}` : '', 'profile')
+        if (/\b(website|portfolio|personal site|homepage)\b/.test(text))
+            return resolved(linkOf(profile, 'website', 'portfolio'), 'profile')
+    }
 
     if (/\bsponsor/.test(text)) {
         const needs = applicationFacts.workAuthorization.needsSponsorship

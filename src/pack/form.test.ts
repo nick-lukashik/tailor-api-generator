@@ -113,6 +113,12 @@ describe('the apply form by code', () => {
         })
         expect(answer('Please use USD/monthly and indicate Gross or Net.')?.answer).toBe('5,000 USD per month')
         expect(answer('Current company')?.answer).toBe('Acme Example')
+        // A yes/no question about mobile apps is not the phone field.
+        expect(
+            answer('Do you have 3 years of experience building mobile applications?', {
+                type: 'boolean',
+            }),
+        ).toBeUndefined()
     })
 
     it('never guesses a fact the profile lacks', () => {
