@@ -61,7 +61,7 @@ describe('matching', () => {
             vacancyId,
             versions: {
                 prompt: 1,
-                format: 1,
+                format: 2,
                 model: 'test-model',
             },
         })

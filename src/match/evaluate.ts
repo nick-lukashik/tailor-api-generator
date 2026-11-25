@@ -44,6 +44,44 @@ const ALIASES: Record<string, string> = {
     graphqlapi: 'graphql',
     mongo: 'mongodb',
     ci: 'cicd',
+    oauth2: 'oauth',
+    oauth20: 'oauth',
+}
+
+/** A technology the profile names stands for these too (`PostgreSQL` is SQL, `TypeScript` is JavaScript). */
+const IMPLIES: Record<string, string[]> = {
+    typescript: [
+        'javascript',
+    ],
+    postgresql: [
+        'sql',
+    ],
+    mysql: [
+        'sql',
+    ],
+    mongodb: [
+        'nosql',
+    ],
+    redis: [
+        'nosql',
+    ],
+    nest: [
+        'nodejs',
+    ],
+    nodejs: [
+        'npm',
+    ],
+    githubactions: [
+        'git',
+        'cicd',
+    ],
+    gitlabcicd: [
+        'git',
+        'cicd',
+    ],
+    next: [
+        'react',
+    ],
 }
 
 /** A technology's name to compare: letters, digits, `+` and `#`, lowercased, with a few aliases joined. */
@@ -61,7 +99,7 @@ const keysOf = (name: string): string[] => {
         ...name.matchAll(/\(([^)]*)\)/g),
     ].flatMap(match => (match[1] ?? '').split(/[,/]/))
     const outer = name.replace(/\([^)]*\)/g, ' ')
-    return [
+    const keys = [
         name,
         outer,
         ...outer.split('/'),
@@ -69,6 +107,10 @@ const keysOf = (name: string): string[] => {
     ]
         .map(part => techKey(part.trim()))
         .filter(Boolean)
+    return [
+        ...keys,
+        ...keys.flatMap(key => IMPLIES[key] ?? []),
+    ]
 }
 
 /** Requirements about the person rather than the work (collaboration, ownership) do not decide the base CV. */
@@ -185,8 +227,26 @@ export function evaluate({ answer, vacancy, profile, baseCv }: MatchInput): Matc
     const baseMissing = technologies
         .filter(skill => skill.required && !has(baseKeys, skill))
         .map(skill => skill.canonical)
+    // A must is covered by the base CV when a printed case closes it, or when it is at least partly shown and the
+    // base CV names every technology it asks for (the owner's "every must skill is in the CV").
+    const technologiesOf = new Map(
+        vacancy.requirementItems.map(item => [
+            item.id,
+            item.technologies,
+        ]),
+    )
+    const namedInBase = (id: string) => {
+        const named = technologiesOf.get(id) ?? []
+        return named.length > 0 && named.every(name => keysOf(name).some(key => baseKeys.has(key)))
+    }
     const uncovered = requirements
-        .filter(item => item.importance === 'must' && !item.soft && !(item.coverage === 'closed' && item.inBaseCv))
+        .filter(
+            item =>
+                item.importance === 'must'
+                && !item.soft
+                && !(item.coverage === 'closed' && item.inBaseCv)
+                && !(item.coverage === 'partial' && namedInBase(item.id)),
+        )
         .map(item => item.id)
     const coversMusts = uncovered.length === 0 && baseMissing.length === 0
 

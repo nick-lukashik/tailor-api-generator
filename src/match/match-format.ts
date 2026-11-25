@@ -4,7 +4,14 @@ import { z } from 'zod'
  * The match of one profile version and one vacancy version: what the model
  * says (`modelMatchSchema`) and what code makes of it (`matchResultSchema`).
  */
-export const MATCH_FORMAT_VERSION = 1
+export const MATCH_FORMAT_VERSION = 2
+
+/*
+ * Version 2: a must requirement that is only partly shown counts as covered by
+ * the base CV when the base CV names every technology it asks for; technologies
+ * the profile names imply a few others (TypeScript is JavaScript, PostgreSQL is
+ * SQL). Version 1 needed a printed case that closes every must.
+ */
 
 export const coverages = [
     /** One or more cases show it done. */
@@ -105,9 +112,13 @@ export const matchResultSchema = z
         baseCv: z.object({
             /** The base CV of D-137: its AI-only parts only for a vacancy with AI requirements. */
             withAiOnly: z.boolean(),
-            /** Every must requirement is closed by a case the base CV prints, and it names every required technology. */
+            /**
+             * Every must requirement (but the soft ones: collaboration, ownership) is closed by a case the base CV
+             * prints, or is partly shown and every technology it asks for is named in the base CV; and the base CV
+             * names every required technology.
+             */
             coversMusts: z.boolean(),
-            /** Must requirements no printed case closes. */
+            /** Must requirements the base CV does not cover. */
             uncovered: z.array(z.string()),
             /** Required technologies the base CV does not name. */
             missingSkills: z.array(z.string()),

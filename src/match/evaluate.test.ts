@@ -293,6 +293,83 @@ describe('evaluate', () => {
         expect(result.fit).toBe('partial')
     })
 
+    it('counts a partly shown must as covered when the base CV names every technology it asks for', () => {
+        const result = evaluate({
+            answer: answer({
+                requirements: answer().requirements.map(item =>
+                    item.id === 'R1'
+                        ? {
+                              ...item,
+                              coverage: 'partial',
+                              caseIds: [],
+                          }
+                        : item.id === 'R2'
+                          ? {
+                                ...item,
+                                coverage: 'closed',
+                            }
+                          : item,
+                ),
+            }),
+            vacancy: vacancy({
+                skills: vacancy().skills.filter(skill => skill.name !== 'Kafka'),
+            }),
+            profile,
+            baseCv,
+        })
+        // R1 asks for Node.js, which the base CV's skills name; R2 is closed by a printed case.
+        expect(result.baseCv.uncovered).toEqual([])
+        expect(result.group).toBe('A')
+    })
+
+    it('reads implied technologies: TypeScript is JavaScript, PostgreSQL is SQL, OAuth 2.0 is OAuth', () => {
+        const result = evaluate({
+            answer: answer(),
+            vacancy: vacancy({
+                skills: [
+                    {
+                        name: 'JavaScript',
+                        canonical: 'JavaScript',
+                        required: true,
+                        kind: 'technology',
+                    },
+                    {
+                        name: 'SQL',
+                        canonical: 'SQL',
+                        required: true,
+                        kind: 'technology',
+                    },
+                    {
+                        name: 'OAuth',
+                        canonical: 'OAuth',
+                        required: true,
+                        kind: 'technology',
+                    },
+                ],
+            }),
+            profile: {
+                ...profile,
+                skills: [
+                    {
+                        label: 'Backend',
+                        items: [
+                            {
+                                name: 'OAuth 2.0',
+                                aliases: [],
+                            },
+                            {
+                                name: 'TypeScript',
+                                aliases: [],
+                            },
+                        ],
+                    },
+                ],
+            },
+            baseCv,
+        })
+        expect(result.missingSkills).toEqual([])
+    })
+
     it('drops case ids that do not exist and counts a closed requirement without a case as partial', () => {
         const result = evaluate({
             answer: answer({
