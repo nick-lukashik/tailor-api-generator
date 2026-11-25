@@ -29,6 +29,13 @@
       "when": 1795607092856,
       "tag": "0003_packs",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1795616896179,
+      "tag": "0004_legacy_cvs",
+      "breakpoints": true
     }
   ]
 }

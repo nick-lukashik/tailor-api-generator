@@ -187,3 +187,16 @@ export const packs = pgTable(
         index('packs_user_application_idx').on(t.userId, t.applicationId, t.id.desc()),
     ],
 )
+
+/**
+ * CV links of the old tailor-api, still in employers' hands:
+ * `cv.<domain>/<its application id>/<file name>` serves the old file (same
+ * bucket and keys) when no CV of this service has that application id. Filled
+ * once by `node dist/cli/import-legacy-cvs.js` (ROLLOUT-V1), never changed.
+ */
+export const legacyCvs = pgTable('legacy_cvs', {
+    applicationId: uuid('application_id').primaryKey(),
+    fileName: text('file_name').notNull(),
+    fileKey: text('file_key').notNull(),
+    importedAt: at('imported_at').notNull().defaultNow(),
+})

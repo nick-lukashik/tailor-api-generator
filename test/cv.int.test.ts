@@ -1,10 +1,10 @@
-import { readFile } from 'node:fs/promises'
-import { join } from 'node:path'
+import { mkdir, readFile, writeFile } from 'node:fs/promises'
+import { dirname, join } from 'node:path'
 import { sql } from 'drizzle-orm'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { uuidv7 } from '../src/common/ids.js'
 import { cvFailedV1, cvReadyV1 } from '../src/cv/cv.events.js'
-import { matchRuns } from '../src/db/schema.js'
+import { legacyCvs, matchRuns } from '../src/db/schema.js'
 import type { Vacancy } from '../src/vacancy/vacancy-format.js'
 import { aiProfile, exampleCase } from './fixtures/cv-profile.js'
 import { card, vacancy } from './fixtures/match.js'
@@ -89,11 +89,38 @@ describe('tailored CVs', () => {
         await t?.close()
     })
     beforeEach(async () => {
-        await t.db.execute(sql`truncate match_runs, cvs`)
+        await t.db.execute(sql`truncate match_runs, cvs, legacy_cvs`)
         t.llm.reset()
         t.tex.reset()
         t.catalog.clear()
         t.profile.clear()
+    })
+
+    it('serves a CV link of the old tailor-api from its file, until a CV of this service has the id', async () => {
+        const old = uuidv7()
+        const key = `tailor/cv/${old}/${uuidv7()}.pdf`
+        await mkdir(join(t.files, dirname(key)), {
+            recursive: true,
+        })
+        await writeFile(join(t.files, key), TINY_PDF)
+        await t.db.insert(legacyCvs).values({
+            applicationId: old,
+            fileName: 'Alex-Example-Senior-Backend-Engineer-CV.pdf',
+            fileKey: key,
+        })
+        const pub = await t.http().get(`/api/v1/cv/${old}/Alex-Example-Senior-Backend-Engineer-CV.pdf`)
+        expect(pub.status).toBe(200)
+        expect(Buffer.from(pub.body as Buffer).equals(TINY_PDF)).toBe(true)
+        const bare = await t.http().get(`/api/v1/cv/${old}`)
+        expect(bare.headers.location).toBe(`${old}/Alex-Example-Senior-Backend-Engineer-CV.pdf`)
+        await t.db.insert(legacyCvs).values({
+            applicationId: uuidv7(),
+            fileName: 'Gone-CV.pdf',
+            fileKey: `tailor/cv/${uuidv7()}.pdf`,
+        })
+        const rows = await t.db.select().from(legacyCvs)
+        const gone = rows.find(row => row.fileName === 'Gone-CV.pdf')
+        expect((await t.http().get(`/api/v1/cv/${gone?.applicationId}/Gone-CV.pdf`)).status).toBe(404)
     })
 
     /** A vacancy, the owner's profile and a finished match of the two; the application's id. */

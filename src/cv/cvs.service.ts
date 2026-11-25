@@ -227,8 +227,13 @@ export class CvsService {
     async publicFile(applicationId: string): Promise<CvFile> {
         if (!uuid.safeParse(applicationId).success) throw notFound('CV')
         const row = await this.repository.latestReady(applicationId)
-        if (!row) throw notFound('CV')
-        return this.fileOf(row)
+        if (row) return this.fileOf(row)
+        // A link of the old tailor-api (ROLLOUT-V1): its file, where it always was.
+        const legacy = await this.repository.legacy(applicationId)
+        if (!legacy) throw notFound('CV')
+        return this.storedFile(legacy.fileName, legacy.fileKey, {
+            legacyApplicationId: applicationId,
+        })
     }
 
     private async own(userId: string, id: string) {
@@ -240,6 +245,13 @@ export class CvsService {
     private fileOf(row: CvRow): CvFile {
         const { fileKey, fileName } = row
         if (row.status !== 'ready' || !fileKey || !fileName) throw notFound('CV')
+        return this.storedFile(fileName, fileKey, {
+            cvId: row.id,
+        })
+    }
+
+    /** A PDF in storage under `fileKey`, served as `fileName`; `where` names it in the log when it is gone. */
+    private storedFile(fileName: string, fileKey: string, where: Record<string, string>): CvFile {
         return {
             fileName,
             open: async () => {
@@ -252,12 +264,7 @@ export class CvsService {
                     throw error
                 }
                 if (!object) {
-                    this.logger.warn(
-                        {
-                            cvId: row.id,
-                        },
-                        'Ready CV missing from storage',
-                    )
+                    this.logger.warn(where, 'Ready CV missing from storage')
                     throw notFound('CV')
                 }
                 return {
