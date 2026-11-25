@@ -37,10 +37,10 @@ pnpm verify          # lint + typecheck + build + test (Docker, or TEST_DATABASE
    - every requirement must be answered, or the run fails with `llm_incomplete`;
    - case ids that do not exist are dropped, and `closed` without a case becomes `partial` (both listed in `corrections`);
    - score and fit come from the must requirements (`strong`: all closed; `partial`: at least half, a partial counts half; `weak`);
-   - missing skills are required technologies that neither the profile's skills nor any case name (by a key with a few aliases and implied names);
-   - the base CV covers the musts when each non-soft must is closed by a printed case, or is partly shown and the base CV names every technology it asks for, and the base CV names every required technology;
-   - red flags: onsite or hybrid work for a remote-only person without relocation, and pay below the minimum, are found by code; the model adds its own;
-   - the group: D for a red flag that rules the posting out (`office`, `salary`, `profession`, `location`), C for a Python primary technology, A when the base CV covers the musts and there are no red flags, else B. The model's own group stays next to it.
+   - missing skills are required technologies that neither the profile's skills nor any case name (by a key with a few aliases and implied names); alternatives of one `oneOf` group are missing only when the profile has none of them (D-145);
+   - the base CV covers the musts when each non-soft must is closed by a case the base CV prints, or the base CV names every technology it asks for (one of each group), and the base CV names every required technology (D-146); the model cites every case that closes a requirement;
+   - red flags: onsite or hybrid work for a remote-only person without relocation, and pay below the minimum, are found by code, and an unstated work mode is a `check`; the model adds its own (`check` when the posting is only unclear, D-147);
+   - the group: D for a red flag that rules the posting out (`office`, `salary`, `profession`, `location`), C for a Python primary technology, A when the base CV covers the musts and there are no red flags but `check`, else B. The model's own group stays next to it.
 5. The result and `generator.match.ready.v1` commit together.
 
 ## API

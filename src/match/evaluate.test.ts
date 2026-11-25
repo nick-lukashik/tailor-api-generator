@@ -67,24 +67,28 @@ const vacancy = (overrides: Partial<Vacancy> = {}): Vacancy =>
                 canonical: 'Node.js',
                 required: true,
                 kind: 'technology',
+                oneOf: null,
             },
             {
                 name: 'Kafka',
                 canonical: 'Kafka',
                 required: true,
                 kind: 'technology',
+                oneOf: null,
             },
             {
                 name: 'k8s',
                 canonical: 'Kubernetes',
                 required: false,
                 kind: 'technology',
+                oneOf: null,
             },
             {
                 name: 'Distributed systems',
                 canonical: 'Distributed systems',
                 required: true,
                 kind: 'keyword',
+                oneOf: null,
             },
         ],
         ...overrides,
@@ -332,18 +336,21 @@ describe('evaluate', () => {
                         canonical: 'JavaScript',
                         required: true,
                         kind: 'technology',
+                        oneOf: null,
                     },
                     {
                         name: 'SQL',
                         canonical: 'SQL',
                         required: true,
                         kind: 'technology',
+                        oneOf: null,
                     },
                     {
                         name: 'OAuth',
                         canonical: 'OAuth',
                         required: true,
                         kind: 'technology',
+                        oneOf: null,
                     },
                 ],
             }),
@@ -508,5 +515,80 @@ describe('evaluate', () => {
         ],
     ])('techKey %s → %s', (name, key) => {
         expect(techKey(name)).toBe(key)
+    })
+
+    it('takes alternatives as one group: any one of them is enough', () => {
+        const result = evaluate({
+            answer: answer(),
+            vacancy: vacancy({
+                skills: [
+                    {
+                        name: 'Kafka',
+                        canonical: 'Kafka',
+                        required: true,
+                        kind: 'technology',
+                        oneOf: 'queue',
+                    },
+                    {
+                        name: 'RabbitMQ',
+                        canonical: 'RabbitMQ',
+                        required: true,
+                        kind: 'technology',
+                        oneOf: 'queue',
+                    },
+                    {
+                        name: 'SQS',
+                        canonical: 'SQS',
+                        required: true,
+                        kind: 'technology',
+                        oneOf: 'aws-queue',
+                    },
+                    {
+                        name: 'Kinesis',
+                        canonical: 'Kinesis',
+                        required: true,
+                        kind: 'technology',
+                        oneOf: 'aws-queue',
+                    },
+                ],
+            }),
+            profile,
+            baseCv,
+        })
+        // RabbitMQ is in a case: the queue group is there; neither SQS nor Kinesis is.
+        expect(result.missingSkills).toEqual([
+            'SQS or Kinesis',
+        ])
+    })
+
+    it('marks an unstated work mode as something to check, which does not stop A', () => {
+        const result = evaluate({
+            answer: answer({
+                requirements: answer().requirements.map(item =>
+                    item.id === 'R2'
+                        ? {
+                              ...item,
+                              coverage: 'closed',
+                          }
+                        : item,
+                ),
+            }),
+            vacancy: vacancy({
+                remote: 'unknown',
+                location: 'Lisbon',
+                skills: vacancy().skills.filter(skill => skill.name !== 'Kafka'),
+            }),
+            profile,
+            baseCv,
+        })
+        expect(result.redFlags).toEqual([
+            {
+                kind: 'check',
+                text: 'The posting does not state the work mode; check whether remote work is possible.',
+                quote: 'Lisbon',
+                by: 'code',
+            },
+        ])
+        expect(result.group).toBe('A')
     })
 })

@@ -5,12 +5,14 @@ import { z } from 'zod'
  * vacancy, without any profile, and what the catalog stores and the generator
  * takes as is. A change of a field's meaning is a new `VACANCY_FORMAT_VERSION`.
  */
-export const VACANCY_FORMAT_VERSION = 2
+export const VACANCY_FORMAT_VERSION = 3
 
 /*
  * Version 2 (D-140): a skill keeps the posting's own spelling in `name` and
  * gets `canonical`, the dictionary's name, for search, filters and matching.
  * In version 1 `name` was the dictionary's spelling.
+ * Version 3 (D-145): skills the posting names as alternatives ("Kafka, RabbitMQ
+ * or SQS") share a `oneOf` label; any one of the group is enough.
  */
 
 const text = z.string()
@@ -123,6 +125,8 @@ export const modelSkillSchema = z.strictObject({
     name: text,
     required: z.boolean(),
     kind: z.enum(skillKinds),
+    /** A short label shared by skills the posting names as alternatives (any one is enough); null for the others. */
+    oneOf: z.string().nullable(),
 })
 
 /** A skill of the format: as written, and the dictionary's name for search, filters and matching. */
@@ -133,6 +137,8 @@ export const vacancySkillSchema = z.strictObject({
     canonical: text,
     required: z.boolean(),
     kind: z.enum(skillKinds),
+    /** Skills with the same label are alternatives: the posting asks for any one of them. Null: asked by itself. */
+    oneOf: z.string().nullable(),
 })
 export type VacancySkill = z.output<typeof vacancySkillSchema>
 

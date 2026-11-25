@@ -2,8 +2,8 @@ import type { Vacancy } from '../../src/vacancy/vacancy-format.js'
 
 /** An invented vacancy in the single format. */
 export const vacancy = (overrides: Partial<Vacancy> = {}): Vacancy => ({
-    formatVersion: 2,
-    promptVersion: 3,
+    formatVersion: 3,
+    promptVersion: 4,
     kind: 'specific',
     kindReason: 'One role with concrete requirements.',
     title: 'Senior Backend Engineer',
@@ -56,18 +56,21 @@ export const vacancy = (overrides: Partial<Vacancy> = {}): Vacancy => ({
             canonical: 'TypeScript',
             required: true,
             kind: 'technology',
+            oneOf: null,
         },
         {
             name: 'Postgres',
             canonical: 'PostgreSQL',
             required: true,
             kind: 'technology',
+            oneOf: null,
         },
         {
             name: 'Distributed systems',
             canonical: 'Distributed systems',
             required: false,
             kind: 'keyword',
+            oneOf: null,
         },
     ],
     requirements: [

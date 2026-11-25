@@ -215,20 +215,44 @@ export function evaluate({ answer, vacancy, profile, baseCv }: MatchInput): Matc
             ...profile.cases.filter(item => printed.has(item.id)).flatMap(item => item.technologies),
         ].flatMap(keysOf),
     )
+    // Required technologies by group: a skill asked by itself is a group of one; alternatives (`oneOf`, D-145)
+    // are one group, and any one of them is enough.
     const technologies = vacancy.skills.filter(skill => skill.kind === 'technology')
     const has = (keys: Set<string>, skill: (typeof technologies)[number]) =>
         keys.has(techKey(skill.canonical)) || keys.has(techKey(skill.name))
-    const missingSkills = technologies
-        .filter(skill => skill.required && !has(profileKeys, skill))
-        .map(skill => skill.canonical)
-    const missingNiceSkills = technologies
-        .filter(skill => !skill.required && !has(profileKeys, skill))
-        .map(skill => skill.canonical)
-    const baseMissing = technologies
-        .filter(skill => skill.required && !has(baseKeys, skill))
-        .map(skill => skill.canonical)
-    // A must is covered by the base CV when a printed case closes it, or when it is at least partly shown and the
-    // base CV names every technology it asks for (the owner's "every must skill is in the CV").
+    const groupsOf = (required: boolean) => {
+        const byLabel = new Map<string, typeof technologies>()
+        for (const skill of technologies.filter(item => item.required === required)) {
+            const label = skill.oneOf ? `group:${skill.oneOf}` : `skill:${skill.canonical}`
+            byLabel.set(label, [
+                ...(byLabel.get(label) ?? []),
+                skill,
+            ])
+        }
+        return [
+            ...byLabel.values(),
+        ]
+    }
+    const missingOf = (keys: Set<string>, required: boolean) =>
+        groupsOf(required)
+            .filter(group => !group.some(skill => has(keys, skill)))
+            .map(group => group.map(skill => skill.canonical).join(' or '))
+    const missingSkills = missingOf(profileKeys, true)
+    const missingNiceSkills = missingOf(profileKeys, false)
+    const baseMissing = missingOf(baseKeys, true)
+    // D-146: a must is covered by the base CV when a case the base CV prints closes it, or when the base CV names
+    // every technology it asks for (one of each group of alternatives is enough).
+    const groupOfTechnology = new Map(
+        technologies.flatMap(skill =>
+            [
+                skill.name,
+                skill.canonical,
+            ].map(name => [
+                techKey(name),
+                skill.oneOf,
+            ]),
+        ),
+    )
     const technologiesOf = new Map(
         vacancy.requirementItems.map(item => [
             item.id,
@@ -237,7 +261,17 @@ export function evaluate({ answer, vacancy, profile, baseCv }: MatchInput): Matc
     )
     const namedInBase = (id: string) => {
         const named = technologiesOf.get(id) ?? []
-        return named.length > 0 && named.every(name => keysOf(name).some(key => baseKeys.has(key)))
+        if (named.length === 0) return false
+        const groups = new Map<string, boolean>()
+        for (const name of named) {
+            const label = groupOfTechnology.get(techKey(name))
+            const key = label ? `group:${label}` : `name:${techKey(name)}`
+            const found = keysOf(name).some(item => baseKeys.has(item))
+            groups.set(key, (groups.get(key) ?? false) || found)
+        }
+        return [
+            ...groups.values(),
+        ].every(Boolean)
     }
     const uncovered = requirements
         .filter(
@@ -245,7 +279,7 @@ export function evaluate({ answer, vacancy, profile, baseCv }: MatchInput): Matc
                 item.importance === 'must'
                 && !item.soft
                 && !(item.coverage === 'closed' && item.inBaseCv)
-                && !(item.coverage === 'partial' && namedInBase(item.id)),
+                && !namedInBase(item.id),
         )
         .map(item => item.id)
     const coversMusts = uncovered.length === 0 && baseMissing.length === 0
@@ -262,6 +296,14 @@ export function evaluate({ answer, vacancy, profile, baseCv }: MatchInput): Matc
         redFlags.push({
             kind: 'office',
             text: `The work is ${vacancy.remote}; the profile works ${formats.join(', ') || 'remotely'} and does not relocate.`,
+            quote: vacancy.location,
+            by: 'code',
+        })
+    // D-147: a work mode the posting does not state is a question to check, not a reason to rule it out.
+    if (vacancy.remote === 'unknown')
+        redFlags.push({
+            kind: 'check',
+            text: 'The posting does not state the work mode; check whether remote work is possible.',
             quote: vacancy.location,
             by: 'code',
         })
@@ -287,6 +329,12 @@ export function evaluate({ answer, vacancy, profile, baseCv }: MatchInput): Matc
     for (const flag of answer.redFlags) {
         if (flag.kind === 'office' && redFlags.some(item => item.kind === 'office')) continue
         if (flag.kind === 'salary' && redFlags.some(item => item.kind === 'salary')) continue
+        if (
+            flag.kind === 'check'
+            && redFlags.some(item => item.kind === 'check' && item.by === 'code')
+            && /work mode|remote/i.test(flag.text)
+        )
+            continue
         redFlags.push({
             ...flag,
             by: 'model',
@@ -302,9 +350,11 @@ export function evaluate({ answer, vacancy, profile, baseCv }: MatchInput): Matc
     } else if (techKey(vacancy.primaryTech ?? '') === 'python') {
         group = 'C'
         groupRule = 'C: the primary technology is Python'
-    } else if (coversMusts && redFlags.length === 0) {
+    } else if (coversMusts && redFlags.every(flag => flag.kind === 'check')) {
         group = 'A'
-        groupRule = 'A: the base CV closes every must requirement and names every required technology, no red flags'
+        groupRule = redFlags.length
+            ? 'A: the base CV covers every must requirement; something to check before applying'
+            : 'A: the base CV covers every must requirement, no red flags'
     } else {
         group = 'B'
         groupRule = coversMusts

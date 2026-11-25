@@ -60,8 +60,8 @@ describe('matching', () => {
             status: 'queued',
             vacancyId,
             versions: {
-                prompt: 1,
-                format: 2,
+                prompt: 2,
+                format: 3,
                 model: 'test-model',
             },
         })

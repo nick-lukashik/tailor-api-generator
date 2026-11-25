@@ -4,13 +4,16 @@ import { z } from 'zod'
  * The match of one profile version and one vacancy version: what the model
  * says (`modelMatchSchema`) and what code makes of it (`matchResultSchema`).
  */
-export const MATCH_FORMAT_VERSION = 2
+export const MATCH_FORMAT_VERSION = 3
 
 /*
  * Version 2: a must requirement that is only partly shown counts as covered by
  * the base CV when the base CV names every technology it asks for; technologies
  * the profile names imply a few others (TypeScript is JavaScript, PostgreSQL is
  * SQL). Version 1 needed a printed case that closes every must.
+ * Version 3 (D-145, D-146, D-147): alternatives (`oneOf`) are one group, a must
+ * is covered when a printed case closes it or the base CV names every
+ * technology it asks for, and a `check` flag never stops group A.
  */
 
 export const coverages = [
@@ -47,6 +50,8 @@ export const redFlagKinds = [
     'salary',
     /** Another profession, or a level far from the person's. */
     'profession',
+    /** Something to check before applying (work mode not stated, unclear whether they hire from the person's country); never rules a posting out (D-147). */
+    'check',
     /** A language the person does not speak at the level asked. */
     'language',
     'other',
@@ -61,8 +66,8 @@ export const modelMatchSchema = z.strictObject({
             /** The requirement's id in the vacancy (R1, R2, …). */
             id: z.string().max(20),
             coverage: z.enum(coverages),
-            /** Ids of the cases that show it; empty for missing. */
-            caseIds: z.array(z.string().max(80)).max(8),
+            /** Ids of every case that shows it (D-146); empty for missing. */
+            caseIds: z.array(z.string().max(80)).max(16),
             why: reason,
         }),
     ),
