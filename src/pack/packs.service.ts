@@ -1,12 +1,15 @@
 import { Inject, Injectable } from '@nestjs/common'
 import type { ConfigType } from '@nestjs/config'
 import { z } from 'zod'
+import { ProfileClient } from '../clients/profile.client.js'
 import { DB } from '../common/database/database.js'
 import { AppError, notFound } from '../common/http/app-error.js'
 import { uuidv7 } from '../common/ids.js'
 import { packConfig } from '../config/config.js'
+import { cvFileName } from '../cv/cv-file-name.js'
 import type { PackEdits } from '../db/schema.js'
 import type { Db, PackRow } from '../db/types.js'
+import { letterPdf } from './letter-pdf.js'
 import { PackJob } from './pack.job.js'
 import { PACK_PROMPT_VERSION } from './pack.prompt.js'
 import type { PackContent } from './pack-format.js'
@@ -51,6 +54,7 @@ export class PacksService {
         @Inject(packConfig.KEY) private readonly config: ConfigType<typeof packConfig>,
         private readonly repository: PacksRepository,
         private readonly job: PackJob,
+        private readonly profiles: ProfileClient,
     ) {}
 
     toPack(row: PackRow): Pack {
@@ -157,6 +161,44 @@ export class PacksService {
         const saved = await this.repository.setEdits(row.id, edits)
         if (!saved) throw new AppError('CONFLICT', 'The pack is not ready yet')
         return this.toPack(saved)
+    }
+
+    /** The cover letter as it stands (the person's edit, else as made) as a PDF for an upload field (D-154). */
+    async coverLetterPdf(
+        userId: string,
+        id: string,
+    ): Promise<{
+        fileName: string
+        pdf: Buffer
+    }> {
+        const pack = this.toPack(await this.own(userId, id))
+        const text = pack.content?.texts.coverLetter.text.trim()
+        if (!text) throw notFound('Cover letter')
+        const { document } = await this.profiles.document(userId)
+        const language = pack.content?.language ?? 'en'
+        const name = document.person.names.find(item => item.locale === language) ?? document.person.names[0]
+        const fullName = name ? `${name.firstName} ${name.lastName}`.trim() : ''
+        const linkedin = document.person.links.find(link => link.kind === 'linkedin')
+        const pdf = await letterPdf({
+            name: fullName,
+            contacts: [
+                document.person.email ?? '',
+                document.person.phone?.display ?? '',
+                [
+                    document.person.location.city,
+                    document.person.location.country,
+                ]
+                    .filter(Boolean)
+                    .join(', '),
+                linkedin?.label || linkedin?.url || '',
+            ],
+            title: `${fullName}, cover letter`,
+            text,
+        })
+        return {
+            fileName: cvFileName(fullName, 'Cover Letter').replace(/-CV\.pdf$/, '.pdf'),
+            pdf,
+        }
     }
 
     private async own(userId: string, id: string) {

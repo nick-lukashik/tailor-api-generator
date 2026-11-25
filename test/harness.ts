@@ -1,6 +1,7 @@
 import { mkdtemp } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import type { NestExpressApplication } from '@nestjs/platform-express'
 import { Test } from '@nestjs/testing'
 import { sql } from 'drizzle-orm'
@@ -80,6 +81,7 @@ export async function startApp(overrides: Record<string, string | undefined> = {
         STORAGE_DRIVER: 'local',
         STORAGE_DIR: files,
         CV_PUBLIC_URL: 'https://cv.example.com',
+        PDFTOPPM_PATH: fileURLToPath(new URL('./fake-pdftoppm.mjs', import.meta.url)),
     })
     for (const [name, value] of Object.entries(overrides)) {
         if (value === undefined) delete process.env[name]

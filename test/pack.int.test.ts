@@ -311,6 +311,15 @@ describe('packs', () => {
         })
         expect(back.body.content.texts.telegram.edited).toBe(false)
         expect((await person.get(`/api/v1/packs/latest?applicationId=${applicationId}`)).body.id).toBe(pack.id)
+        // The cover letter as a PDF for an upload field (D-154).
+        const letter = await person.get(`/api/v1/packs/${pack.id}/cover-letter.pdf`).buffer(true)
+        expect(letter.status).toBe(200)
+        expect(letter.headers['content-disposition']).toBe('attachment; filename="Alex-Example-Cover-Letter.pdf"')
+        expect(
+            Buffer.from(letter.body as Buffer)
+                .subarray(0, 5)
+                .toString(),
+        ).toBe('%PDF-')
         expect((await (await t.as(STRANGER)).get(`/api/v1/packs/${pack.id}`)).status).toBe(404)
         expect(
             (

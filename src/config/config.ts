@@ -59,6 +59,7 @@ export const cvConfig = registerAs('cv', () => ({
     model: env().LLM_CV_MODEL,
     effort: env().LLM_CV_EFFORT,
     publicUrl: base(env().CV_PUBLIC_URL),
+    pdftoppm: env().PDFTOPPM_PATH,
 }))
 
 export const texConfig = registerAs('tex', () => ({

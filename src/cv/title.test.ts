@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { cvStackLine } from './master-cv.js'
+import { skillKey } from './skills.js'
 import { CV_TITLE_MAX, cvTitle, ruleTitle, validCvTitle } from './title.js'
 
 const headline = 'Senior Full-Stack Engineer'
@@ -137,6 +138,45 @@ describe('the title by rule', () => {
                 title,
             }),
         ).toBe(expected)
+    })
+
+    it('drops a parenthesis that names a technology the profile lacks (D-154)', () => {
+        const skills = [
+            {
+                name: 'Node.js',
+                canonical: 'Node.js',
+            },
+            {
+                name: 'Vue',
+                canonical: 'Vue.js',
+            },
+        ]
+        const title = (profile: string[]) =>
+            ruleTitle({
+                ...vacancy,
+                title: 'Senior Full-Stack Engineer (Node.js & Vue)',
+                skills,
+                profileKeys: new Set(profile.map(skillKey)),
+            })
+        expect(
+            title([
+                'Node.js',
+            ]),
+        ).toBe('Senior Full-Stack Engineer')
+        expect(
+            title([
+                'Node.js',
+                'Vue',
+            ]),
+        ).toBe('Senior Full-Stack Engineer (Node.js & Vue)')
+        expect(
+            ruleTitle({
+                ...vacancy,
+                title: 'Full-Stack Engineer (Backend Leaning)',
+                skills,
+                profileKeys: new Set(),
+            }),
+        ).toBe('Senior Full-Stack Engineer (Backend Leaning)')
     })
 
     it('keeps a middle vacancy without Senior and builds a lead title from the role', () => {

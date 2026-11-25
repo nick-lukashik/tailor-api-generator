@@ -57,7 +57,10 @@ export function planCv(input: { profile: ProfileDocument; vacancy: Vacancy; matc
             message: null,
         }
     const title = cvTitle({
-        proposed: ruleTitle(vacancy),
+        proposed: ruleTitle({
+            ...vacancy,
+            profileKeys: profileKeysOf(profile),
+        }),
         vacancyTitle: vacancy.title,
         headline: cvHeadline(profile),
     })

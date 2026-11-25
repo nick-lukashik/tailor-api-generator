@@ -85,6 +85,8 @@ export const envSchema = baseEnvSchema
                 error: 'empty, or lowercase path segments each ending with /',
             })
             .default('tailor/'),
+        /** poppler's pdftoppm, for the CV preview PNG (in the image; D-154). */
+        PDFTOPPM_PATH: z.string().min(1).default('pdftoppm'),
         /** Where public CV links point: `<CV_PUBLIC_URL>/<application id>/<file name>`. */
         CV_PUBLIC_URL: z.url().default('https://cv.nick-lukashik.com'),
     })

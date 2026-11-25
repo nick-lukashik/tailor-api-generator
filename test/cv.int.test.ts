@@ -314,6 +314,13 @@ describe('tailored CVs', () => {
             },
         ])
         expect((await person.get('/api/v1/cvs/newest?applicationIds=not-an-id')).status).toBe(400)
+        // Page 1 as a PNG, made once and kept next to the PDF.
+        const preview = await person.get(`/api/v1/cvs/${cv.id}/preview.png`)
+        expect(preview.status).toBe(200)
+        expect(preview.headers['content-type']).toBe('image/png')
+        const kept = await readFile(join(t.files, 'tailor', 'cv', applicationId, `${cv.id}.p1.png`))
+        expect(kept.subarray(1, 4).toString()).toBe('PNG')
+        expect((await person.get(`/api/v1/cvs/${cv.id}/preview.png`)).status).toBe(200)
         const text = await person.get(`/api/v1/cvs/${cv.id}/text`)
         expect(text.headers['content-type']).toContain('text/plain')
         expect(text.text).toContain('Alex Example · Senior Backend Engineer')

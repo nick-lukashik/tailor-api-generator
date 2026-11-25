@@ -1,5 +1,17 @@
-import { Body, Controller, Get, HttpCode, HttpStatus, Param, Patch, Post, Query } from '@nestjs/common'
-import { ApiAcceptedResponse, ApiOkResponse, ApiOperation, ApiTags } from '@nestjs/swagger'
+import {
+    Body,
+    Controller,
+    Get,
+    Header,
+    HttpCode,
+    HttpStatus,
+    Param,
+    Patch,
+    Post,
+    Query,
+    StreamableFile,
+} from '@nestjs/common'
+import { ApiAcceptedResponse, ApiOkResponse, ApiOperation, ApiProduces, ApiTags } from '@nestjs/swagger'
 import type { AccessClaims } from '@nick-lukashik/auth'
 import { Caller } from '@nick-lukashik/auth/nest'
 import type { z } from 'zod'
@@ -92,6 +104,25 @@ export class PacksController {
     @ApiErrors(401, 403, 404)
     get(@Caller() caller: AccessClaims, @Param('id') id: string) {
         return this.packs.get(caller.userId, id)
+    }
+
+    @Get(':id/cover-letter.pdf')
+    @Header('cache-control', 'private, no-store')
+    @ApiOperation({
+        summary: 'The cover letter as it stands (edited, else as made) as a one-page PDF for an upload field',
+    })
+    @ApiProduces('application/pdf')
+    @ApiOkResponse({
+        description: 'The PDF, as a download named `<First>-<Last>-Cover-Letter.pdf`',
+    })
+    @ApiErrors(401, 403, 404)
+    async coverLetter(@Caller() caller: AccessClaims, @Param('id') id: string) {
+        const file = await this.packs.coverLetterPdf(caller.userId, id)
+        return new StreamableFile(file.pdf, {
+            type: 'application/pdf',
+            disposition: `attachment; filename="${file.fileName}"`,
+            length: file.pdf.length,
+        })
     }
 
     @Patch(':id')

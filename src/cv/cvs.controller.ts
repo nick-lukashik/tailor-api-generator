@@ -114,6 +114,24 @@ export class CvsController {
         return this.cvs.newest(caller.userId, query.applicationIds)
     }
 
+    @Get(':id/preview.png')
+    @Header('cache-control', 'private, max-age=86400')
+    @ApiOperation({
+        summary: 'Page 1 of a ready version as a PNG about 1200 px wide, made once and kept',
+    })
+    @ApiProduces('image/png')
+    @ApiOkResponse({
+        description: 'The PNG',
+    })
+    @ApiErrors(401, 403, 404)
+    async preview(@Caller() caller: AccessClaims, @Param('id') id: string) {
+        const png = await this.cvs.preview(caller.userId, id)
+        return new StreamableFile(png, {
+            type: 'image/png',
+            length: png.length,
+        })
+    }
+
     @Get(':id/text')
     @Header('content-type', 'text/plain; charset=utf-8')
     @Header('cache-control', 'private, no-store')

@@ -1,4 +1,5 @@
 import type { Readable } from 'node:stream'
+import { buffer } from 'node:stream/consumers'
 import { Inject, Injectable, Logger } from '@nestjs/common'
 import type { ConfigType } from '@nestjs/config'
 import { z } from 'zod'
@@ -11,6 +12,7 @@ import { MatchesRepository } from '../match/matches.repository.js'
 import { FileStorage, StorageError } from '../storage/file-storage.js'
 import { CvJob } from './cv.job.js'
 import { CV_PROMPT_VERSION } from './cv.prompts.js'
+import { pdfPreview } from './cv-preview.js'
 import { cvText } from './cv-text.js'
 import { CvsRepository } from './cvs.repository.js'
 import type { Cv, CvListQuery, RequestCv } from './cvs.schemas.js'
@@ -177,6 +179,43 @@ export class CvsService {
         const row = await this.own(userId, id)
         if (row.status !== 'ready' || !row.document) throw notFound('CV')
         return cvText(row.document)
+    }
+
+    /**
+     * Page 1 of a ready version as a PNG (D-154): made once from the stored PDF
+     * with poppler and kept next to it (`<cv>.p1.png`).
+     */
+    async preview(userId: string, id: string): Promise<Buffer> {
+        const row = await this.own(userId, id)
+        if (row.status !== 'ready' || !row.fileKey) throw notFound('CV')
+        const key = row.fileKey.replace(/\.pdf$/, '.p1.png')
+        const read = async (fileKey: string) => {
+            const object = await this.storage.get(fileKey).catch((error: unknown) => {
+                if (error instanceof StorageError)
+                    throw new AppError('UNAVAILABLE', 'The CV is unavailable, retry later')
+                throw error
+            })
+            return object ? buffer(object.body) : undefined
+        }
+        const cached = await read(key)
+        if (cached) return cached
+        const pdf = await read(row.fileKey)
+        if (!pdf) throw notFound('CV')
+        let png: Buffer
+        try {
+            png = await pdfPreview(pdf, this.config.pdftoppm)
+        } catch (error) {
+            this.logger.warn(
+                {
+                    cvId: row.id,
+                    reason: error instanceof Error ? error.name : 'unknown',
+                },
+                'CV preview failed',
+            )
+            throw new AppError('UNAVAILABLE', 'The preview is unavailable, retry later')
+        }
+        await this.storage.put(key, png, 'image/png').catch(() => undefined)
+        return png
     }
 
     /** The PDF of one of the person's ready versions. */

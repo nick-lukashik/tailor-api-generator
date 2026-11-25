@@ -38,6 +38,10 @@ RUN --mount=type=secret,id=npmrc,target=/root/.npmrc,required=false \
 # it runs with a read-only root filesystem, only /tmp writable (emptyDir).
 FROM base AS runtime
 ARG APP_VERSION=dev
+# poppler's pdftoppm draws page 1 of a CV as its preview PNG (D-154).
+RUN apt-get update \
+    && apt-get install --yes --no-install-recommends poppler-utils \
+    && rm -rf /var/lib/apt/lists/*
 LABEL org.opencontainers.image.title="tailor-api-generator" \
       org.opencontainers.image.version="${APP_VERSION}"
 ENV NODE_ENV=production \
@@ -46,6 +50,8 @@ ENV NODE_ENV=production \
     METRICS_PORT=9464
 COPY package.json ./
 COPY drizzle ./drizzle
+# IBM Plex Sans (OFL) for the cover letter PDF.
+COPY assets ./assets
 COPY --from=prod-deps /app/node_modules ./node_modules
 COPY --from=build /app/dist ./dist
 USER 10001:10001

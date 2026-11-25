@@ -1,3 +1,4 @@
+import { skillKey } from './skills.js'
 /*
  * The title of a tailored CV (its headline and file name): the model's
  * English role name for the vacancy where it holds, else the vacancy's own
@@ -66,6 +67,12 @@ const ROLE_NAMES: Record<string, string> = {
 
 export type TitleSource = {
     title: string | null
+    /** The vacancy's skills and what the profile has (D-154): a parenthesis that names a skill the profile lacks goes. */
+    skills?: {
+        name: string
+        canonical: string
+    }[]
+    profileKeys?: ReadonlySet<string>
     seniority: string | null
     role: string
     primaryTech: string | null
@@ -109,6 +116,26 @@ export function ruleTitle(vacancy: TitleSource): string {
             .split(/\s+[-|]\s+|,\s*|:\s+/)[0]
             ?.replace(/\s+/g, ' ')
             .trim() ?? ''
+    // D-154: `(Node.js & Vue)` goes when the profile lacks one of the technologies it names.
+    const profileKeys = vacancy.profileKeys
+    if (profileKeys) {
+        const skillKeys = new Set(
+            (vacancy.skills ?? []).flatMap(skill => [
+                skillKey(skill.name),
+                skillKey(skill.canonical),
+            ]),
+        )
+        title = title
+            .replace(/\s*\(([^)]*)\)/g, (whole, inner: string) => {
+                const parts = inner
+                    .split(/[,&/+]|\band\b/)
+                    .map(part => skillKey(part.trim()))
+                    .filter(Boolean)
+                const lacking = parts.some(key => skillKeys.has(key) && !profileKeys.has(key))
+                return lacking ? '' : whole
+            })
+            .trim()
+    }
     const seniority = (vacancy.seniority ?? '').toLowerCase()
     const level = seniority === 'lead' || seniority === 'principal' || seniority === 'staff' ? 'Lead' : 'Senior'
     const standard = () => {
