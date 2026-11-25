@@ -11,3 +11,5 @@ export type NewMatchRun = typeof schema.matchRuns.$inferInsert
 
 export type CvRow = typeof schema.cvs.$inferSelect
 export type NewCv = typeof schema.cvs.$inferInsert
+export type PackRow = typeof schema.packs.$inferSelect
+export type NewPack = typeof schema.packs.$inferInsert

@@ -1,6 +1,6 @@
 # AGENTS.md
 
-`tailor-api-generator`: the service of Tailor that matches a person's profile to a vacancy (step 1.3), makes the tailored CV of an application (step 1.4) and later the letter. A match: one model call through the model gateway, then code checks (`src/match/evaluate.ts`), stored with its versions and announced with `generator.match.ready.v1`. Vacancies belong to tailor-api-catalog, profiles to tailor-api-profile, applications to tailor-api-tracker. The human-facing description is `README.md`.
+`tailor-api-generator`: the service of Tailor that matches a person's profile to a vacancy (step 1.3), makes the tailored CV of an application (step 1.4) and its pack: the apply-form answers and the texts (step 1.5). A match: one model call through the model gateway, then code checks (`src/match/evaluate.ts`), stored with its versions and announced with `generator.match.ready.v1`. Vacancies belong to tailor-api-catalog, profiles to tailor-api-profile, applications to tailor-api-tracker. The human-facing description is `README.md`.
 
 ## Commands
 
@@ -25,6 +25,7 @@
 - `src/llm/`: the gateway's jobs client, as in tailor-api-parser.
 - `src/match/`: `match-format.ts` (the model's answer, the result), `match.prompt.ts`, `evaluate.ts` (the code checks, pure), `match.job.ts`, `matches.repository.ts`, `matches.service.ts`, `matches.controller.ts`, `matches.schemas.ts`, `application-created.consumer.ts`, `match.events.ts`.
 - `src/cv/`: the tailored CV. Pure: `cv-plan.ts` (plan and content), `analysis.ts` (the match as the analysis, ranking, quotas), `title.ts`, `skills.ts`, `compose.ts`, `fitting.ts`, `tailored-cv.ts`, `general-cv.ts`, `master-cv.ts`, `cv-file-name.ts` (ported from the old tailor-api); `cv.prompts.ts` and `cv-generation.schemas.ts` (the one model call); `cv.job.ts`, `cvs.repository.ts`, `cvs.service.ts`, `cvs.controller.ts` (with the public link), `cvs.schemas.ts`, `cv-inputs.ts`, `cv.events.ts`.
+- `src/pack/`: the pack. Pure: `form.ts` (the apply form by code: contacts, facts, the answers bank), `pack-texts.ts` (finishing, the claim check's outcome), `pack.prompt.ts`, `pack-format.ts`; `pack.job.ts`, `packs.repository.ts`, `packs.service.ts`, `packs.controller.ts`, `packs.schemas.ts`, `pack.events.ts`. `src/vacancy/apply-form.ts`: a copy of the parser's; keep it equal.
 - `src/tex/`: tailor-tex's client (build slots on this side, D-133) and a copy of its `CvDocument`. `src/storage/`: `FileStorage` with `S3Storage` (R2) and `LocalStorage`. `src/profile/profile.schemas.ts`: a copy of tailor-api-profile's document schema; keep it equal.
 - `test/`: integration tests; `stand-ins.ts` (the internal routes, the gateway's jobs), `fixtures/match.ts` (invented data).
 
@@ -38,6 +39,7 @@
 - Degradation: readiness requires Postgres only; RabbitMQ is degradable (the outbox keeps events while it is down).
 - A match run is never changed once finished; a new profile or vacancy version is a new run. The model's answer is stored as it came (`answer`) next to what code made of it (`result`), so a code change re-runs without a model call (`reusedFrom`).
 - A CV version is never changed once finished; a new one is version N+1 of the application. Title, skill rows, AI parts, case ranking and the growth to full pages are code; the model writes only bullets (with spares) and the summary (`compositionAnswerSchema`), and a second call checks every bullet against its case (`bulletCheckSchema`, D-153). A change of the CV prompt or of that schema bumps `CV_PROMPT_VERSION`.
+- A pack never guesses a fact: salary, notice, visas, work format and relocation come only from `applicationFacts`, else the answer stays empty for the person. The person's edits sit beside the made pack (`edits`), never over it. A change of the pack prompt or `packAnswerSchema` bumps `PACK_PROMPT_VERSION`.
 - The public CV route (`PublicCvController`) is the only route without a role; it serves only the newest ready file of an application id and nothing else.
 - Every change of the prompt or of `modelMatchSchema` bumps `MATCH_PROMPT_VERSION`; a change of what code makes of an answer bumps `MATCH_FORMAT_VERSION`.
 - The model never sees the person's name, contacts or letters; prompts, answers and the gateway key are never logged.

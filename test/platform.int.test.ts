@@ -59,6 +59,9 @@ describe('health, OpenAPI, metrics', () => {
             '/api/v1/matches/latest',
             '/api/v1/matches/{id}',
             '/api/v1/me',
+            '/api/v1/packs',
+            '/api/v1/packs/latest',
+            '/api/v1/packs/{id}',
         ])
         const { schemas } = res.body.components
         expect(schemas.MatchResult.required).toEqual(

@@ -1,0 +1,33 @@
+CREATE TABLE "packs" (
+	"id" uuid PRIMARY KEY NOT NULL,
+	"user_id" uuid NOT NULL,
+	"application_id" uuid NOT NULL,
+	"vacancy_id" uuid NOT NULL,
+	"version" integer NOT NULL,
+	"status" text NOT NULL,
+	"failure_code" text,
+	"match_id" uuid,
+	"cv_id" uuid,
+	"vacancy_version" integer,
+	"profile_version" integer,
+	"prompt_version" integer NOT NULL,
+	"model" text NOT NULL,
+	"effort" text NOT NULL,
+	"llm_job_id" text,
+	"check_job_id" text,
+	"language" text,
+	"answer" jsonb,
+	"check" jsonb,
+	"content" jsonb,
+	"edits" jsonb,
+	"edited_at" timestamp (3) with time zone,
+	"origin" text NOT NULL,
+	"prompt_tokens" integer,
+	"completion_tokens" integer,
+	"created_at" timestamp (3) with time zone DEFAULT now() NOT NULL,
+	"started_at" timestamp (3) with time zone,
+	"finished_at" timestamp (3) with time zone,
+	CONSTRAINT "packs_application_version_key" UNIQUE("application_id","version")
+);
+--> statement-breakpoint
+CREATE INDEX "packs_user_application_idx" ON "packs" USING btree ("user_id","application_id","id" DESC NULLS LAST);

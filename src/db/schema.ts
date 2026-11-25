@@ -3,6 +3,8 @@ import { boolean, index, integer, jsonb, pgTable, real, text, timestamp, unique,
 import type { CompositionAnswer } from '../cv/cv-generation.schemas.js'
 import type { CvInputs, CvReport } from '../cv/cv-inputs.js'
 import type { MatchResult, ModelMatch } from '../match/match-format.js'
+import type { PackAnswer, PackContent } from '../pack/pack-format.js'
+import type { PackCheckRecord } from '../pack/pack-texts.js'
 import type { CvDocument } from '../tex/cv-document.js'
 
 // Platform tables every service with events carries: outbox and inbox.
@@ -128,5 +130,60 @@ export const cvs = pgTable(
         unique('cvs_application_version_key').on(t.applicationId, t.version),
         index('cvs_user_application_idx').on(t.userId, t.applicationId, t.id.desc()),
         index('cvs_application_ready_idx').on(t.applicationId, t.id.desc()).where(sql`${t.status} = 'ready'`),
+    ],
+)
+
+/** What the person changed in a pack after it was made: texts by kind, form answers by key. */
+export type PackEdits = {
+    texts: Partial<Record<string, string>>
+    answers: Record<string, string>
+}
+
+/**
+ * One version of the pack of an application (step 1.5): the answers to the
+ * apply form and the texts, made once by the `generator.pack` job. The model's
+ * answer, the claim check and what code made of them are kept; the person's
+ * edits sit beside (`edits`), so the version itself stays as it was made.
+ */
+export const packs = pgTable(
+    'packs',
+    {
+        id: uuid('id').primaryKey(),
+        userId: uuid('user_id').notNull(),
+        applicationId: uuid('application_id').notNull(),
+        vacancyId: uuid('vacancy_id').notNull(),
+        version: integer('version').notNull(),
+        /** `queued`, `writing`, `checking`, `ready`, `failed`. */
+        status: text('status').notNull(),
+        failureCode: text('failure_code'),
+        /** The newest succeeded match and the newest ready CV when the job ran; null when there was none. */
+        matchId: uuid('match_id'),
+        cvId: uuid('cv_id'),
+        vacancyVersion: integer('vacancy_version'),
+        profileVersion: integer('profile_version'),
+        promptVersion: integer('prompt_version').notNull(),
+        model: text('model').notNull(),
+        effort: text('effort').notNull(),
+        llmJobId: text('llm_job_id'),
+        checkJobId: text('check_job_id'),
+        language: text('language'),
+        /** The model's answer as it came. */
+        answer: jsonb('answer').$type<PackAnswer>(),
+        /** The claim check: rounds, what was flagged and what became of it, the answers. */
+        check: jsonb('check').$type<PackCheckRecord>(),
+        /** The pack as made. */
+        content: jsonb('content').$type<PackContent>(),
+        edits: jsonb('edits').$type<PackEdits>(),
+        editedAt: at('edited_at'),
+        origin: text('origin').notNull(),
+        promptTokens: integer('prompt_tokens'),
+        completionTokens: integer('completion_tokens'),
+        createdAt: at('created_at').notNull().defaultNow(),
+        startedAt: at('started_at'),
+        finishedAt: at('finished_at'),
+    },
+    t => [
+        unique('packs_application_version_key').on(t.applicationId, t.version),
+        index('packs_user_application_idx').on(t.userId, t.applicationId, t.id.desc()),
     ],
 )

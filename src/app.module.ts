@@ -14,13 +14,14 @@ import { CvModule } from './cv/cv.module.js'
 import * as schema from './db/schema.js'
 import { GENERATOR_PRODUCER } from './match/match.events.js'
 import { MatchModule } from './match/match.module.js'
+import { PackModule } from './pack/pack.module.js'
 
 type App = ConfigType<typeof appConfig>
 
 /**
  * The base every service needs, then this service's own: access (id tokens or
  * the open mode), RabbitMQ for the events it consumes (inbox) and publishes
- * (outbox), pg-boss for the match and CV jobs, matching and tailored CVs.
+ * (outbox), pg-boss for the match and CV jobs, matching, tailored CVs and packs.
  */
 @Module({
     imports: [
@@ -91,6 +92,7 @@ type App = ConfigType<typeof appConfig>
         AccessModule,
         MatchModule,
         CvModule,
+        PackModule,
     ],
 })
 export class AppModule {}

@@ -2,6 +2,7 @@ import { Inject, Injectable } from '@nestjs/common'
 import type { ConfigType } from '@nestjs/config'
 import { z } from 'zod'
 import { catalogConfig } from '../config/config.js'
+import { applyFormSchema } from '../vacancy/apply-form.js'
 import { vacancySchema } from '../vacancy/vacancy-format.js'
 import { internalGet, ping, UpstreamError } from './internal-client.js'
 
@@ -15,6 +16,8 @@ const cardSchema = z.object({
         company: z.string().nullable(),
     }),
     document: vacancySchema,
+    /** The vacancy's apply form, when the board shows one. */
+    applyForm: applyFormSchema.nullable().optional(),
 })
 export type CatalogCard = z.output<typeof cardSchema>
 

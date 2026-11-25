@@ -101,7 +101,7 @@ export async function startApp(overrides: Record<string, string | undefined> = {
     await app.init()
 
     const db = app.get<Db>(DB)
-    await db.execute(sql`truncate match_runs, cvs, outbox, inbox`)
+    await db.execute(sql`truncate match_runs, cvs, packs, outbox, inbox`)
     await db.execute(sql`delete from pgboss.job`)
     await app.listen(0, '127.0.0.1')
     const { registry } = app.get(Metrics)
@@ -143,6 +143,7 @@ export async function startApp(overrides: Record<string, string | undefined> = {
                 get: (path: string) => http().get(path).set('authorization', authorization),
                 post: (path: string) => http().post(path).set('authorization', authorization),
                 put: (path: string) => http().put(path).set('authorization', authorization),
+                patch: (path: string) => http().patch(path).set('authorization', authorization),
             }
         },
         /** Sum of a metric's series that carry `labels` (0 when none). */

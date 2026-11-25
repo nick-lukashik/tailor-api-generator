@@ -76,3 +76,8 @@ export const storageConfig = registerAs('storage', () => ({
     bucket: env().R2_BUCKET,
     prefix: env().R2_PREFIX,
 }))
+
+export const packConfig = registerAs('pack', () => ({
+    model: env().LLM_PACK_MODEL,
+    effort: env().LLM_PACK_EFFORT,
+}))

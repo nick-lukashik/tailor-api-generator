@@ -54,6 +54,9 @@ export const envSchema = baseEnvSchema
         /** The model that writes a tailored CV (bullets and summary) and its effort. */
         LLM_CV_MODEL: z.string().min(1).max(100).default('claude-sonnet-5-5'),
         LLM_CV_EFFORT: z.string().min(1).max(20).default('low'),
+        /** The model that writes a pack (the texts and the form answers) and its effort. */
+        LLM_PACK_MODEL: z.string().min(1).max(100).default('claude-sonnet-5-5'),
+        LLM_PACK_EFFORT: z.string().min(1).max(20).default('low'),
         /** tailor-tex, the PDF tool, with its INTERNAL_API_TOKEN. */
         TEX_URL: z.url().default('http://tailor-tex.prod.svc'),
         TEX_TOKEN: z.string().min(32, {
