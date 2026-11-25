@@ -89,6 +89,32 @@ describe('the apply form by code', () => {
         ).toBe('file')
     })
 
+    it('answers the newer kinds of fields from the profile, and leaves consents and addresses to the person', () => {
+        const document = profile()
+        const answer = (label: string, extra: Partial<ApplyField> = {}) =>
+            standardAnswer(field('q', label, extra), document)
+        expect(answer('Which location and timezone will you be working from?')?.answer).toBe(
+            'Example City, Exampleland, UTC+4',
+        )
+        expect(answer('Please provide your full legal birth name (as seen on government-issued ID)')?.answer).toBe(
+            'Alex Example',
+        )
+        expect(answer('Please provide full mailing address (permanent & shipping)')?.source).toBe('missing')
+        expect(
+            answer('I have read the Candidates Privacy Policy.', {
+                type: 'select',
+                options: [
+                    'Yes',
+                ],
+            }),
+        ).toMatchObject({
+            answer: '',
+            source: 'missing',
+        })
+        expect(answer('Please use USD/monthly and indicate Gross or Net.')?.answer).toBe('5,000 USD per month')
+        expect(answer('Current company')?.answer).toBe('Acme Example')
+    })
+
     it('never guesses a fact the profile lacks', () => {
         const document = profile()
         expect(

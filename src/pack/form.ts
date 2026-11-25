@@ -127,6 +127,41 @@ export function standardAnswer(field: ApplyField, profile: ProfileDocument): Res
     const options = hasOptions(field)
 
     if (field.type === 'file') return resolved('', 'file')
+    // A consent or an acknowledgement is the person's to give, never Tailor's.
+    if (
+        /\b(privacy (policy|notice)|data (transfer|processing)|consent|acknowledge|i have read|i agree|terms and conditions)\b/.test(
+            text,
+        )
+    )
+        return resolved('', 'missing', 'consent')
+    if (/\b(mailing|postal|home|street|shipping) address\b|\baddress (line|1|2)\b/.test(text))
+        return resolved('', 'missing', 'address')
+    if (/\blegal (birth )?name\b|\bname (as|on) (seen|shown|it appears)/.test(text))
+        return resolved(name ? `${name.firstName} ${name.lastName}`.trim() : '', 'profile')
+    if (/\blanguages? (do )?you speak\b|\bwhich languages\b|\blanguages you (speak|know)\b/.test(text)) {
+        const spoken = profile.languages.filter(language => language.level !== 'none').map(language => language.name)
+        if (field.type === 'multiselect')
+            return fact(
+                spoken
+                    .map(language => pickOption(field.options ?? [], language))
+                    .filter(option => option !== undefined)
+                    .join('; ') || undefined,
+                'languages',
+            )
+        if (!options)
+            return fact(
+                profile.languages.map(language => `${language.name} (${language.note || language.level})`).join(', ')
+                    || undefined,
+                'languages',
+            )
+    }
+    if (/\bcurrent (company|employer)\b/.test(text) && !options)
+        return resolved(
+            profile.employments.find(employment => employment.end === null && !employment.aiOnly)?.company.name
+                ?? profile.employments.find(employment => employment.end === null)?.company.name
+                ?? '',
+            'profile',
+        )
     if (/\b(gender|race|ethnicity|ethnic|veteran|disability|hispanic|latino|sexual orientation|pronouns?)\b/.test(text))
         return resolved(
             field.options?.find(option => DECLINE.test(option)) ?? (options ? '' : 'Prefer not to say'),
@@ -167,7 +202,11 @@ export function standardAnswer(field: ApplyField, profile: ProfileDocument): Res
         const willing = applicationFacts.relocation.willing
         return fact(willing === undefined ? undefined : yesNo(field, willing), 'relocation')
     }
-    if (/\bsalary\b|\b(expected|desired) (pay|rate|compensation)\b|\bcompensation expectations?\b/.test(text))
+    if (
+        /\bsalary\b|\b(expected|desired) (pay|rate|compensation)\b|\bcompensation expectations?\b|\b(usd|eur|gbp) ?\/ ?(month|monthly|year|yearly|annual)|\bgross or net\b/.test(
+            text,
+        )
+    )
         return options ? resolved('', 'missing', 'salary') : fact(salaryOf(profile), 'salary')
     if (/\bnotice\b/.test(text)) return options ? resolved('', 'missing', 'notice') : fact(noticeOf(profile), 'notice')
     if (/\b(start date|when can you start|earliest (start|date)|available to start)\b/.test(text))
@@ -190,6 +229,21 @@ export function standardAnswer(field: ApplyField, profile: ProfileDocument): Res
     if (/\bcountry\b/.test(text) && !/\bauthori[sz]/.test(text))
         return resolved(
             /\bresiden/.test(text) ? (person.residence[0] ?? person.location.country) : person.location.country,
+            'profile',
+        )
+    if (/\b(time ?zone)\b/.test(label) && /\b(location|where|work(ing)? from)\b/.test(label))
+        return resolved(
+            [
+                [
+                    person.location.city,
+                    person.location.country,
+                ]
+                    .filter(Boolean)
+                    .join(', '),
+                person.location.timezone,
+            ]
+                .filter(Boolean)
+                .join(', '),
             'profile',
         )
     if (/^(current )?(location|city)\b|\bwhere are you (based|located)\b|\bcurrent location\b/.test(label))
