@@ -11,6 +11,7 @@ import { MatchesRepository } from '../match/matches.repository.js'
 import { FileStorage, StorageError } from '../storage/file-storage.js'
 import { CvJob } from './cv.job.js'
 import { CV_PROMPT_VERSION } from './cv.prompts.js'
+import { cvText } from './cv-text.js'
 import { CvsRepository } from './cvs.repository.js'
 import type { Cv, CvListQuery, RequestCv } from './cvs.schemas.js'
 
@@ -152,6 +153,30 @@ export class CvsService {
         )
         if (!row) throw notFound('CV')
         return this.toCv(row)
+    }
+
+    /** The newest version of each application named: what a list of applications shows. */
+    async newest(userId: string, applicationIds: string[]) {
+        const rows = await this.repository.newestOf(userId, applicationIds)
+        return {
+            items: rows.map(row => ({
+                applicationId: row.applicationId,
+                id: row.id,
+                version: row.version,
+                status: row.status as Cv['status'],
+                pages: row.pages,
+                title: row.title,
+                createdAt: row.createdAt.toISOString(),
+                finishedAt: row.finishedAt?.toISOString() ?? null,
+            })),
+        }
+    }
+
+    /** The CV's text as printed, from the document it was built from: to compare versions and to read on a phone. */
+    async text(userId: string, id: string): Promise<string> {
+        const row = await this.own(userId, id)
+        if (row.status !== 'ready' || !row.document) throw notFound('CV')
+        return cvText(row.document)
     }
 
     /** The PDF of one of the person's ready versions. */

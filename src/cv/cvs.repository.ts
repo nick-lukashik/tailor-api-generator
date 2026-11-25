@@ -199,6 +199,18 @@ export class CvsRepository {
             .limit(limit)
     }
 
+    /** The newest version (any status) of each of the person's applications named. */
+    async newestOf(userId: string, applicationIds: string[]): Promise<CvRow[]> {
+        if (!applicationIds.length) return []
+        return this.db
+            .selectDistinctOn([
+                cvs.applicationId,
+            ])
+            .from(cvs)
+            .where(and(eq(cvs.userId, userId), inArray(cvs.applicationId, applicationIds)))
+            .orderBy(cvs.applicationId, desc(cvs.id))
+    }
+
     /** The newest ready version of an application, whoever asks: the public link. */
     async latestReady(applicationId: string): Promise<CvRow | undefined> {
         const [row] = await this.db

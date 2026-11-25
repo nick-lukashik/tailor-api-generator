@@ -23,7 +23,9 @@ import {
     cvListQuerySchema,
     cvListSchema,
     cvSchema,
+    cvSummaryListSchema,
     latestCvQuerySchema,
+    newestCvsQuerySchema,
     type RequestCv,
     requestCvSchema,
 } from './cvs.schemas.js'
@@ -91,6 +93,40 @@ export class CvsController {
         query: z.output<typeof latestCvQuerySchema>,
     ) {
         return this.cvs.latest(caller.userId, query.applicationId)
+    }
+
+    @Get('newest')
+    @ApiOperation({
+        summary: 'The newest CV version of each application named (`applicationIds`, comma-separated, at most 100)',
+        description: 'What a list of applications shows; an application without a CV is absent.',
+    })
+    @ApiOkResponse({
+        standardSchema: cvSummaryListSchema,
+    })
+    @ApiErrors(400, 401, 403)
+    newest(
+        @Caller() caller: AccessClaims,
+        @Query({
+            schema: newestCvsQuerySchema,
+        })
+        query: z.output<typeof newestCvsQuerySchema>,
+    ) {
+        return this.cvs.newest(caller.userId, query.applicationIds)
+    }
+
+    @Get(':id/text')
+    @Header('content-type', 'text/plain; charset=utf-8')
+    @Header('cache-control', 'private, no-store')
+    @ApiOperation({
+        summary: 'A ready version as plain text, in the order it prints: to compare versions and read on a phone',
+    })
+    @ApiProduces('text/plain')
+    @ApiOkResponse({
+        description: 'The text',
+    })
+    @ApiErrors(401, 403, 404)
+    text(@Caller() caller: AccessClaims, @Param('id') id: string) {
+        return this.cvs.text(caller.userId, id)
     }
 
     @Get(':id')

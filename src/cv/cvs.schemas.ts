@@ -88,3 +88,43 @@ export const cvListSchema = z
 export const latestCvQuerySchema = z.object({
     applicationId: z.uuid(),
 })
+
+export const cvSummarySchema = z
+    .object({
+        applicationId: z.uuid(),
+        id: z.uuid(),
+        version: z.int(),
+        status: z.enum(cvStatuses),
+        pages: z.int().nullable(),
+        title: z.string().nullable(),
+        createdAt: z.iso.datetime(),
+        finishedAt: z.iso.datetime().nullable(),
+    })
+    .meta({
+        id: 'CvSummary',
+    })
+export type CvSummary = z.output<typeof cvSummarySchema>
+
+export const cvSummaryListSchema = z
+    .object({
+        /** The newest version of each application that has one; an application without a CV is absent. */
+        items: z.array(cvSummarySchema),
+    })
+    .meta({
+        id: 'CvSummaryList',
+    })
+
+export const newestCvsQuerySchema = z.object({
+    /** Comma-separated application ids, at most 100. */
+    applicationIds: z
+        .string()
+        .transform(value => [
+            ...new Set(
+                value
+                    .split(',')
+                    .map(item => item.trim())
+                    .filter(Boolean),
+            ),
+        ])
+        .pipe(z.array(z.uuid()).max(100)),
+})

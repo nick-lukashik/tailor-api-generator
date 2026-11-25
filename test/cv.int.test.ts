@@ -299,6 +299,28 @@ describe('tailored CVs', () => {
 
         const latest = await person.get(`/api/v1/cvs/latest?applicationId=${applicationId}`)
         expect(latest.body.id).toBe(cv.id)
+        // The newest version per application for a list, and the text of a version.
+        const newest = await person.get(`/api/v1/cvs/newest?applicationIds=${applicationId},${uuidv7()}`)
+        expect(newest.body.items).toEqual([
+            {
+                applicationId,
+                id: cv.id,
+                version: 1,
+                status: 'ready',
+                pages: 2,
+                title: 'Senior Backend Engineer',
+                createdAt: cv.createdAt,
+                finishedAt: cv.finishedAt,
+            },
+        ])
+        expect((await person.get('/api/v1/cvs/newest?applicationIds=not-an-id')).status).toBe(400)
+        const text = await person.get(`/api/v1/cvs/${cv.id}/text`)
+        expect(text.headers['content-type']).toContain('text/plain')
+        expect(text.text).toContain('Alex Example · Senior Backend Engineer')
+        expect(text.text).toContain(
+            '- Built the order API on PostgreSQL with typed contracts and careful migrations for every release.',
+        )
+        expect((await (await t.as(STRANGER)).get(`/api/v1/cvs/${cv.id}/text`)).status).toBe(404)
         const event = await t.events.next(
             event =>
                 event.type === cvReadyV1.type
