@@ -49,6 +49,7 @@ describe('health, OpenAPI, metrics', () => {
         expect(res.status).toBe(200)
         expect(res.body.info.title).toBe('tailor-api-generator')
         expect(Object.keys(res.body.paths).sort()).toEqual([
+            '/api/v1/cv',
             '/api/v1/cv/{applicationId}',
             '/api/v1/cv/{applicationId}/{fileName}',
             '/api/v1/cvs',

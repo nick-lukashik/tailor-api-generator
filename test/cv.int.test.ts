@@ -282,6 +282,10 @@ describe('tailored CVs', () => {
         const stored = await readFile(join(t.files, 'tailor', 'cv', applicationId, `${cv.id}.pdf`))
         expect(stored.equals(TINY_PDF)).toBe(true)
 
+        const root = await t.http().get('/api/v1/cv/')
+        expect(root.status).toBe(200)
+        expect(root.headers['x-app-version']).toBeTruthy()
+        expect(root.body).toEqual({})
         const bare = await t.http().get(`/api/v1/cv/${applicationId}`)
         expect(bare.status).toBe(302)
         expect(bare.headers.location).toBe(`${applicationId}/Alex-Example-Senior-Backend-Engineer-CV.pdf`)

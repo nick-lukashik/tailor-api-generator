@@ -192,6 +192,21 @@ export class CvsController {
 export class PublicCvController {
     constructor(private readonly cvs: CvsService) {}
 
+    /**
+     * `cv.<domain>/`: answers 200 with nothing in it, so the smoke after a
+     * deploy can see the version (`x-app-version`) on the only public host of
+     * this service; `/health/*` is not reachable there.
+     */
+    @Get()
+    @Header('cache-control', 'no-store')
+    @Header('x-robots-tag', 'noindex, nofollow')
+    @ApiOperation({
+        summary: 'Public: an empty 200, the smoke check of `cv.<domain>`',
+    })
+    root() {
+        return {}
+    }
+
     @Get(':applicationId')
     @ApiOperation({
         summary: 'Public: redirects to the newest ready CV of the application under its file name',
