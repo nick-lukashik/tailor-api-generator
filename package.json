@@ -32,6 +32,7 @@
         "messaging:replay-dlq": "pnpm build && node --env-file-if-exists=.env dist/messaging/replay-dlq.js"
     },
     "dependencies": {
+        "@aws-sdk/client-s3": "3.1155.0",
         "@nestjs/common": "12.6.0",
         "@nestjs/config": "12.1.1",
         "@nestjs/core": "12.6.0",

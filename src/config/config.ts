@@ -54,3 +54,25 @@ export const llmConfig = registerAs('llm', () => ({
 export const matchConfig = registerAs('match', () => ({
     onApplicationCreated: env().MATCH_ON_APPLICATION_CREATED,
 }))
+
+export const cvConfig = registerAs('cv', () => ({
+    model: env().LLM_CV_MODEL,
+    effort: env().LLM_CV_EFFORT,
+    publicUrl: base(env().CV_PUBLIC_URL),
+}))
+
+export const texConfig = registerAs('tex', () => ({
+    url: base(env().TEX_URL),
+    token: env().TEX_TOKEN,
+    concurrency: env().TEX_CONCURRENCY,
+}))
+
+export const storageConfig = registerAs('storage', () => ({
+    driver: env().STORAGE_DRIVER,
+    dir: env().STORAGE_DIR,
+    endpoint: env().R2_ENDPOINT,
+    accessKeyId: env().R2_ACCESS_KEY_ID,
+    secretAccessKey: env().R2_SECRET_ACCESS_KEY,
+    bucket: env().R2_BUCKET,
+    prefix: env().R2_PREFIX,
+}))

@@ -19,7 +19,7 @@ describe('health, OpenAPI, metrics', () => {
         expect(res.headers['x-app-version']).toBe('test')
     })
 
-    it('ready reports Postgres, RabbitMQ, tailor-api-catalog and tailor-api-profile', async () => {
+    it('ready reports Postgres, RabbitMQ, tailor-api-catalog, tailor-api-profile and tailor-tex', async () => {
         const res = await t.http().get('/health/ready')
         expect(res.status).toBe(200)
         expect(res.body.status).toBe('ok')
@@ -28,6 +28,7 @@ describe('health, OpenAPI, metrics', () => {
             'postgres',
             'profile',
             'rabbitmq',
+            'tex',
         ])
     })
 
@@ -48,6 +49,12 @@ describe('health, OpenAPI, metrics', () => {
         expect(res.status).toBe(200)
         expect(res.body.info.title).toBe('tailor-api-generator')
         expect(Object.keys(res.body.paths).sort()).toEqual([
+            '/api/v1/cv/{applicationId}',
+            '/api/v1/cv/{applicationId}/{fileName}',
+            '/api/v1/cvs',
+            '/api/v1/cvs/latest',
+            '/api/v1/cvs/{id}',
+            '/api/v1/cvs/{id}/file',
             '/api/v1/matches',
             '/api/v1/matches/latest',
             '/api/v1/matches/{id}',
@@ -63,6 +70,14 @@ describe('health, OpenAPI, metrics', () => {
                 'group',
             ]),
         )
+        expect(schemas.Cv.properties.inputs).toBeTruthy()
+        // The public CV link asks for nothing; every other route for a bearer token.
+        expect(res.body.paths['/api/v1/cv/{applicationId}/{fileName}'].get.security).toBeUndefined()
+        expect(res.body.paths['/api/v1/cvs'].post.security).toEqual([
+            {
+                bearer: [],
+            },
+        ])
         const { post } = res.body.paths['/api/v1/matches']
         expect(post.requestBody.content['application/json'].schema).toEqual({
             $ref: '#/components/schemas/RequestMatch',

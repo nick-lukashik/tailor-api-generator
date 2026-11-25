@@ -10,6 +10,7 @@ import { eventsExchange } from './common/messaging/topology.js'
 import { MetricsModule } from './common/metrics/metrics.module.js'
 import { appConfig, dbConfig, rabbitConfig } from './config/config.js'
 import { AppConfigModule } from './config/config.module.js'
+import { CvModule } from './cv/cv.module.js'
 import * as schema from './db/schema.js'
 import { GENERATOR_PRODUCER } from './match/match.events.js'
 import { MatchModule } from './match/match.module.js'
@@ -19,7 +20,7 @@ type App = ConfigType<typeof appConfig>
 /**
  * The base every service needs, then this service's own: access (id tokens or
  * the open mode), RabbitMQ for the events it consumes (inbox) and publishes
- * (outbox), pg-boss for the match jobs, and matching itself.
+ * (outbox), pg-boss for the match and CV jobs, matching and tailored CVs.
  */
 @Module({
     imports: [
@@ -89,6 +90,7 @@ type App = ConfigType<typeof appConfig>
         }),
         AccessModule,
         MatchModule,
+        CvModule,
     ],
 })
 export class AppModule {}

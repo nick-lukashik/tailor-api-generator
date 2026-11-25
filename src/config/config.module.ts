@@ -4,11 +4,14 @@ import {
     accessConfig,
     appConfig,
     catalogConfig,
+    cvConfig,
     dbConfig,
     llmConfig,
     matchConfig,
     profileConfig,
     rabbitConfig,
+    storageConfig,
+    texConfig,
 } from './config.js'
 import { envSchema } from './env.js'
 
@@ -34,6 +37,9 @@ import { envSchema } from './env.js'
                 profileConfig,
                 matchConfig,
                 llmConfig,
+                cvConfig,
+                texConfig,
+                storageConfig,
             ],
         }),
     ],

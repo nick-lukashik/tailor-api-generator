@@ -2,6 +2,7 @@ import { Inject, Injectable } from '@nestjs/common'
 import type { ConfigType } from '@nestjs/config'
 import { z } from 'zod'
 import { profileConfig } from '../config/config.js'
+import { profileDocumentSchema as fullDocumentSchema } from '../profile/profile.schemas.js'
 import { internalGet, ping, UpstreamError } from './internal-client.js'
 
 const text = z.string()
@@ -128,6 +129,12 @@ const profileSchema = z.object({
 })
 export type Profile = z.output<typeof profileSchema>
 
+const fullProfileSchema = z.object({
+    version: z.number().int(),
+    document: fullDocumentSchema,
+})
+export type FullProfile = z.output<typeof fullProfileSchema>
+
 /** `GET /api/v1/internal/profiles/:userId/base-cv`: what the base CV prints (D-137). */
 const baseCvSchema = z.object({
     version: z.number().int(),
@@ -160,6 +167,14 @@ export class ProfileClient {
     async profile(userId: string, signal?: AbortSignal): Promise<Profile> {
         const body = await internalGet('profile', this.config, `/profiles/${encodeURIComponent(userId)}`, signal)
         const profile = profileSchema.safeParse(body)
+        if (!profile.success) throw new UpstreamError('profile_bad_response', false)
+        return profile.data
+    }
+
+    /** The current profile with its whole document, for the CV: parsed by its own schema (`profile.schemas.ts`). */
+    async document(userId: string, signal?: AbortSignal): Promise<FullProfile> {
+        const body = await internalGet('profile', this.config, `/profiles/${encodeURIComponent(userId)}`, signal)
+        const profile = fullProfileSchema.safeParse(body)
         if (!profile.success) throw new UpstreamError('profile_bad_response', false)
         return profile.data
     }

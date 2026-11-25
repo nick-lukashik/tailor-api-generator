@@ -1,3 +1,6 @@
+import { mkdtemp } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import type { NestExpressApplication } from '@nestjs/platform-express'
 import { Test } from '@nestjs/testing'
 import { sql } from 'drizzle-orm'
@@ -14,7 +17,15 @@ import { applicationCreatedQueue } from '../src/match/application-created.consum
 import { GENERATOR_PRODUCER } from '../src/match/match.events.js'
 import { connectBus } from './bus.js'
 import { AUDIENCE, ISSUER, startIdentity } from './identity.js'
-import { CATALOG_TEST_TOKEN, LLM_TEST_KEY, PROFILE_TEST_TOKEN, startInternal, startLlmGateway } from './stand-ins.js'
+import {
+    CATALOG_TEST_TOKEN,
+    LLM_TEST_KEY,
+    PROFILE_TEST_TOKEN,
+    startInternal,
+    startLlmGateway,
+    startTex,
+    TEX_TEST_TOKEN,
+} from './stand-ins.js'
 
 /** The person every test acts as unless it says otherwise. */
 export const OWNER = '019a5f00-0000-7000-8000-00000000a001'
@@ -23,7 +34,8 @@ export type TestApp = Awaited<ReturnType<typeof startApp>>
 
 /**
  * The real AppModule against the shared Postgres and RabbitMQ and stand-ins
- * for id-api, the internal routes of tailor-api-catalog and tailor-api-profile, and the model gateway, listening on a random
+ * for id-api, the internal routes of tailor-api-catalog and tailor-api-profile, the model gateway and tailor-tex
+ * (files in a temporary folder), listening on a random
  * port, in the `token` access mode. Every file starts from empty tables. An override that is undefined unsets the
  * variable. `http()` calls as nobody; `as(userId)` with that person's token;
  * `events` is what the service published since the start; `bus` publishes
@@ -34,6 +46,8 @@ export async function startApp(overrides: Record<string, string | undefined> = {
     const catalog = await startInternal(CATALOG_TEST_TOKEN)
     const profile = await startInternal(PROFILE_TEST_TOKEN)
     const llm = await startLlmGateway()
+    const tex = await startTex()
+    const files = await mkdtemp(join(tmpdir(), 'generator-files-'))
     const bus = await connectBus(inject('rabbitmqUrl'))
     await bus.purge([
         applicationCreatedQueue.name,
@@ -58,6 +72,14 @@ export async function startApp(overrides: Record<string, string | undefined> = {
         LLM_GATEWAY_KEY: LLM_TEST_KEY,
         LLM_MATCH_MODEL: 'test-model',
         LLM_MATCH_EFFORT: 'medium',
+        LLM_CV_MODEL: 'test-cv-model',
+        LLM_CV_EFFORT: 'low',
+        TEX_URL: tex.url,
+        TEX_TOKEN: TEX_TEST_TOKEN,
+        TEX_CONCURRENCY: '2',
+        STORAGE_DRIVER: 'local',
+        STORAGE_DIR: files,
+        CV_PUBLIC_URL: 'https://cv.example.com',
     })
     for (const [name, value] of Object.entries(overrides)) {
         if (value === undefined) delete process.env[name]
@@ -79,7 +101,7 @@ export async function startApp(overrides: Record<string, string | undefined> = {
     await app.init()
 
     const db = app.get<Db>(DB)
-    await db.execute(sql`truncate match_runs, outbox, inbox`)
+    await db.execute(sql`truncate match_runs, cvs, outbox, inbox`)
     await db.execute(sql`delete from pgboss.job`)
     await app.listen(0, '127.0.0.1')
     const { registry } = app.get(Metrics)
@@ -104,6 +126,8 @@ export async function startApp(overrides: Record<string, string | undefined> = {
         catalog,
         profile,
         llm,
+        tex,
+        files,
         bus,
         events,
         http,
@@ -137,6 +161,7 @@ export async function startApp(overrides: Record<string, string | undefined> = {
             await catalog.close()
             await profile.close()
             await llm.close()
+            await tex.close()
         },
     }
 }

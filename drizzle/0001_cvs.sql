@@ -1,0 +1,36 @@
+CREATE TABLE "cvs" (
+	"id" uuid PRIMARY KEY NOT NULL,
+	"user_id" uuid NOT NULL,
+	"application_id" uuid NOT NULL,
+	"vacancy_id" uuid NOT NULL,
+	"version" integer NOT NULL,
+	"status" text NOT NULL,
+	"failure_code" text,
+	"match_id" uuid NOT NULL,
+	"vacancy_version" integer,
+	"profile_version" integer,
+	"prompt_version" integer NOT NULL,
+	"model" text NOT NULL,
+	"effort" text NOT NULL,
+	"llm_job_id" text,
+	"inputs" jsonb,
+	"answer" jsonb,
+	"document" jsonb,
+	"title" text,
+	"with_ai_only" boolean,
+	"file_key" text,
+	"file_name" text,
+	"file_size" integer,
+	"pages" integer,
+	"builds" integer,
+	"origin" text NOT NULL,
+	"prompt_tokens" integer,
+	"completion_tokens" integer,
+	"created_at" timestamp (3) with time zone DEFAULT now() NOT NULL,
+	"started_at" timestamp (3) with time zone,
+	"finished_at" timestamp (3) with time zone,
+	CONSTRAINT "cvs_application_version_key" UNIQUE("application_id","version")
+);
+--> statement-breakpoint
+CREATE INDEX "cvs_user_application_idx" ON "cvs" USING btree ("user_id","application_id","id" DESC NULLS LAST);--> statement-breakpoint
+CREATE INDEX "cvs_application_ready_idx" ON "cvs" USING btree ("application_id","id" DESC NULLS LAST) WHERE "cvs"."status" = 'ready';

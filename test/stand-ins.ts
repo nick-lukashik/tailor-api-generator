@@ -234,3 +234,139 @@ export async function startLlmGateway() {
         close: () => close(server),
     }
 }
+
+export const TEX_TEST_TOKEN = 'test-tex-token-0123456789abcdef-012345'
+
+/** A PDF a reader opens: one empty page. */
+export const TINY_PDF = Buffer.from(
+    '%PDF-1.4\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj 2 0 obj<</Type/Pages/Kids[3 0 R]/Count 1>>endobj 3 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 595 842]>>endobj\ntrailer<</Root 1 0 R>>\n%%EOF\n',
+)
+
+type TexReply = {
+    status: number
+    pages?: number
+}
+
+/**
+ * A stand-in for tailor-tex: `POST /api/v1/cv/measure` and `/render` behind
+ * the service token, with its 2 build slots (a third build at once is a 429);
+ * `answer` sets what the next builds get, `slow` holds each build that long.
+ */
+export async function startTex() {
+    const requests: {
+        route: string
+        document: Record<string, unknown>
+        maxPages?: number
+    }[] = []
+    let next: (route: string) => TexReply = () => ({
+        status: 200,
+        pages: 2,
+    })
+    let busy = 0
+    let peak = 0
+    let refused = 0
+    let slowMs = 0
+    const server = createServer(async (request, response) => {
+        if (request.url === '/health/live') {
+            response.end('{}')
+            return
+        }
+        const route = /^\/api\/v1\/cv\/(measure|render)$/.exec(request.url ?? '')?.[1]
+        if (request.headers.authorization !== `Bearer ${TEX_TEST_TOKEN}` || !route || request.method !== 'POST') {
+            response.statusCode = route ? 401 : 404
+            response.end('{}')
+            return
+        }
+        const body = JSON.parse(await bodyOf(request)) as {
+            document: Record<string, unknown>
+            maxPages?: number
+        }
+        if (busy >= 2) {
+            refused++
+            response.statusCode = 429
+            response.setHeader('content-type', 'application/json')
+            response.end(
+                JSON.stringify({
+                    code: 'RATE_LIMITED',
+                    message: 'Every build slot is busy',
+                }),
+            )
+            return
+        }
+        busy++
+        peak = Math.max(peak, busy)
+        try {
+            requests.push({
+                route,
+                ...body,
+            })
+            if (slowMs) await new Promise(resolve => setTimeout(resolve, slowMs))
+            const reply = next(route)
+            if (reply.status !== 200) {
+                response.statusCode = reply.status
+                response.setHeader('content-type', 'application/json')
+                response.end(
+                    JSON.stringify({
+                        code: reply.status === 422 ? 'UNPROCESSABLE' : 'INTERNAL',
+                        message: 'The build failed',
+                    }),
+                )
+                return
+            }
+            const pages = reply.pages ?? 2
+            if (route === 'measure') {
+                response.setHeader('content-type', 'application/json')
+                response.end(
+                    JSON.stringify({
+                        pages,
+                        fill: Array.from(
+                            {
+                                length: pages,
+                            },
+                            () => 0.8,
+                        ),
+                        sizeBytes: TINY_PDF.length,
+                        fits: pages <= (body.maxPages ?? 2),
+                        overfullPt: 0,
+                        fontsOk: true,
+                        blocks: [],
+                        warnings: [],
+                    }),
+                )
+                return
+            }
+            response.setHeader('content-type', 'application/pdf')
+            response.setHeader('content-length', String(TINY_PDF.length))
+            response.setHeader('x-pdf-pages', String(pages))
+            response.end(TINY_PDF)
+        } finally {
+            busy--
+        }
+    })
+    const url = await listen(server)
+    return {
+        url,
+        requests,
+        /** The most builds it ran at once. */
+        peak: () => peak,
+        /** Builds it refused with a 429. */
+        refused: () => refused,
+        answer: (reply: (route: string) => TexReply) => {
+            next = reply
+        },
+        slow: (ms: number) => {
+            slowMs = ms
+        },
+        reset: () => {
+            requests.length = 0
+            peak = 0
+            refused = 0
+            slowMs = 0
+            next = () => ({
+                status: 200,
+                pages: 2,
+            })
+        },
+        close: () => close(server),
+    }
+}
