@@ -102,6 +102,14 @@ describe('the title by rule', () => {
             'Senior Backend Engineer (Python)',
         ],
         [
+            'Software Engineer - AI Tooling',
+            'Senior Software Engineer, AI Tooling',
+        ],
+        [
+            'Full-Stack Engineer (Backend Leaning) - Payments Engineering',
+            'Senior Full-Stack Engineer (Backend Leaning)',
+        ],
+        [
             'Founding Engineer',
             'Founding Engineer',
         ],

@@ -104,6 +104,8 @@ export function ruleTitle(vacancy: TitleSource): string {
     }
     title = title
         .replace(/\bSr\.?(?=\s)/i, 'Senior')
+        // `Engineer - Payments` and `Engineer | Payments` read as `Engineer, Payments`.
+        .replace(/\s+[-|]\s+/g, ', ')
         .replace(/\s+/g, ' ')
         .trim()
     const seniority = (vacancy.seniority ?? '').toLowerCase()
