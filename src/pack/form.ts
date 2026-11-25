@@ -47,6 +47,29 @@ const nameOf = (profile: ProfileDocument) =>
 const linkOf = (profile: ProfileDocument, ...kinds: string[]) =>
     profile.person.links.find(link => kinds.includes(link.kind))?.url ?? ''
 
+/** `https://github.com/alex-example/` → `alex-example`; `linkedin.com/in/alex` → `alex`; else the link. */
+export function handleOf(url: string): string {
+    if (!url) return ''
+    let parsed: URL
+    try {
+        parsed = new URL(/^https?:\/\//i.test(url) ? url : `https://${url}`)
+    } catch {
+        return url
+    }
+    const parts = parsed.pathname.split('/').filter(Boolean)
+    const handle = /(^|\.)linkedin\.com$/i.test(parsed.hostname) && parts[0] === 'in' ? parts[1] : parts[0]
+    return handle ? decodeURIComponent(handle) : url
+}
+
+/** "GitHub handle?", "LinkedIn username": the handle, not the link; a URL, link or profile wins when both are named. */
+const asksHandle = (text: string) =>
+    /\b(handle|username|user name|login|nickname|nick)\b/.test(text) && !/\b(url|link|profile|page)\b/.test(text)
+
+const linkOrHandle = (text: string, profile: ProfileDocument, kind: string) => {
+    const url = linkOf(profile, kind)
+    return asksHandle(text) ? handleOf(url) : url
+}
+
 function salaryOf(profile: ProfileDocument): string {
     const salary = profile.applicationFacts.salary[0]
     if (!salary) return ''
@@ -187,8 +210,8 @@ export function standardAnswer(field: ApplyField, profile: ProfileDocument): Res
         if (/\be ?mail\b/.test(text)) return resolved(person.email ?? '', 'profile')
         if (/\b(phone|telephone)\b|\bmobile( number)?$/.test(text))
             return resolved(person.phone?.display ?? '', 'profile')
-        if (/linkedin/.test(text)) return resolved(linkOf(profile, 'linkedin'), 'profile')
-        if (/github/.test(text)) return resolved(linkOf(profile, 'github'), 'profile')
+        if (/linkedin/.test(text)) return resolved(linkOrHandle(text, profile, 'linkedin'), 'profile')
+        if (/github/.test(text)) return resolved(linkOrHandle(text, profile, 'github'), 'profile')
         if (/telegram/.test(text)) return resolved(person.telegram ? `@${person.telegram}` : '', 'profile')
         if (/\b(website|portfolio|personal site|homepage)\b/.test(text))
             return resolved(linkOf(profile, 'website', 'portfolio'), 'profile')

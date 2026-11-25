@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { aiProfile } from '../../test/fixtures/cv-profile.js'
 import type { ApplyField } from '../vacancy/apply-form.js'
-import { cleanAnswer, formAnswers, planForm, standardAnswer } from './form.js'
+import { cleanAnswer, formAnswers, handleOf, planForm, standardAnswer } from './form.js'
 
 const field = (key: string, label: string, extra: Partial<ApplyField> = {}): ApplyField => ({
     key,
@@ -119,6 +119,33 @@ describe('the apply form by code', () => {
                 type: 'boolean',
             }),
         ).toBeUndefined()
+    })
+
+    it('gives the handle for a handle or username question and the link for a URL or profile one', () => {
+        const document = profile()
+        document.person.links = [
+            {
+                kind: 'github',
+                url: 'https://github.com/alex-example',
+                label: 'github.com/alex-example',
+            },
+            {
+                kind: 'linkedin',
+                url: 'https://www.linkedin.com/in/alex-example/',
+                label: 'linkedin.com/in/alex-example',
+            },
+        ]
+        const answer = (label: string) => standardAnswer(field('q', label), document)?.answer
+        expect(answer('GitHub handle?')).toBe('alex-example')
+        expect(answer('GitHub username')).toBe('alex-example')
+        expect(answer('LinkedIn handle')).toBe('alex-example')
+        expect(answer('GitHub URL')).toBe('https://github.com/alex-example')
+        expect(answer('GitHub profile')).toBe('https://github.com/alex-example')
+        expect(answer('Link to your GitHub username')).toBe('https://github.com/alex-example')
+        expect(answer('LinkedIn')).toBe('https://www.linkedin.com/in/alex-example/')
+        expect(handleOf('')).toBe('')
+        expect(handleOf('github.com/alex-example/')).toBe('alex-example')
+        expect(handleOf('https://example.com/')).toBe('https://example.com/')
     })
 
     it('never guesses a fact the profile lacks', () => {
