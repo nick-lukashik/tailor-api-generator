@@ -39,13 +39,13 @@ pnpm verify          # lint + typecheck + build + test (Docker, or TEST_DATABASE
 2. The job asks the catalog for the vacancy (`GET /api/v1/internal/vacancies/:id`), the profile for the document (`GET /api/v1/internal/profiles/:userId`) and for the base CV this vacancy gets (`.../base-cv?withAiOnly=<aiRequirements>`: D-137, D-143). A profile saved between the two reads is a retry.
 3. A finished match of the same profile version, vacancy version, prompt and model gives its answer (`reusedFrom`), unless `force`. Otherwise one call: `POST /api/v1/jobs` of the gateway with the JSON Schema of `modelMatchSchema` (`metadata.purpose: vacancy-match`), polled as the parser does (9 min per run, 5 retries). The model sees the vacancy and the work cases, skills, languages and application facts; never the person's name, contacts or letters.
 4. Code (`src/match/evaluate.ts`, pure):
-   - every requirement must be answered, or the run fails with `llm_incomplete`;
-   - case ids that do not exist are dropped, and `closed` without a case becomes `partial` (both listed in `corrections`);
-   - score and fit come from the must requirements (`strong`: all closed; `partial`: at least half, a partial counts half; `weak`);
-   - missing skills are required technologies that neither the profile's skills nor any case name (by a key with a few aliases and implied names); alternatives of one `oneOf` group are missing only when the profile has none of them (D-145);
-   - the base CV covers the musts when each non-soft must is closed by a case the base CV prints, or the base CV names every technology it asks for (one of each group), and the base CV names every required technology (D-146); the model cites every case that closes a requirement;
-   - red flags: onsite or hybrid work for a remote-only person without relocation, and pay below the minimum, are found by code, and an unstated work mode is a `check`; the model adds its own (`check` when the posting is only unclear, D-147);
-   - the group: D for a red flag that rules the posting out (`office`, `salary`, `profession`, `location`), C for a Python primary technology, A when the base CV covers the musts and there are no red flags but `check`, else B. The model's own group stays next to it.
+    - every requirement must be answered, or the run fails with `llm_incomplete`;
+    - case ids that do not exist are dropped, and `closed` without a case becomes `partial` (both listed in `corrections`);
+    - score and fit come from the must requirements (`strong`: all closed; `partial`: at least half, a partial counts half; `weak`);
+    - missing skills are required technologies that neither the profile's skills nor any case name (by a key with a few aliases and implied names); alternatives of one `oneOf` group are missing only when the profile has none of them (D-145);
+    - the base CV covers the musts when each non-soft must is closed by a case the base CV prints, or the base CV names every technology it asks for (one of each group), and the base CV names every required technology (D-146); the model cites every case that closes a requirement;
+    - red flags: onsite or hybrid work for a remote-only person without relocation, and pay below the minimum, are found by code, and an unstated work mode is a `check`; the model adds its own (`check` when the posting is only unclear, D-147);
+    - the group: D for a red flag that rules the posting out (`office`, `salary`, `profession`, `location`), C for a Python primary technology, A when the base CV covers the musts and there are no red flags but `check`, else B. The model's own group stays next to it.
 5. The result and `generator.match.ready.v1` commit together.
 
 ## How a CV is made
@@ -53,13 +53,13 @@ pnpm verify          # lint + typecheck + build + test (Docker, or TEST_DATABASE
 1. `POST /api/v1/cvs { applicationId, vacancyId, matchId? }` makes version N+1 of the application's CV (`queued`) and its job `generator.cv`, in one transaction; a version under way is returned instead of a second one. It follows the newest succeeded match of the vacancy (or the one named): 409 `reason: match_missing` without one.
 2. The job reads the match (this service), the vacancy (the catalog's card) and the person's current profile with its whole document.
 3. Code plans the CV (`src/cv/cv-plan.ts`, pure), and the plan is stored as `inputs`:
-   - requirements are the vacancy's, and the cases closing each are the match's: every case it cites (D-146), a `partial` one at half weight (`analysisFromMatch`);
-   - the AI-only employment, skill rows and summary paragraphs are in only when the vacancy has AI requirements (`aiRequirements`, D-137, D-143, D-144); `aiRole` (the parser's or the title's) only shifts the ranking;
-   - per employment, the cases are ranked (category fit, the match, the main stack) and the bullets counted by the profile's quotas (`analysis.ts`, ported from the old service);
-   - the title by rule (`title.ts`): the posting's title without its terms (location, remote, contract), `Senior` unless it states a level or the vacancy is middle; not English, entry-level or too long → `<Level> <Role> Engineer (<primary tech>)`;
-   - the skill rows by rule (`skills.ts`): the profile's rows in their order; every vacancy skill once (D-118, D-135, D-136), in the posting's spelling (D-140; the canonical name when the posting's is not English); of a `oneOf` group only the alternative the profile has, else the posting's first (D-153); a skill goes to the row of the profile item it spells, else the row its kind fits; technologies of the vacancy first. The vacancy's phrases (`kind: keyword`) the profile lacks go to a last row of their own (`Domain`, D-150), required first, cut to about two lines; never dropped by the fit;
-   - the stack line under the title keeps its AI items only with AI requirements (D-151); the AI studio paragraph of the summary follows its `aiOnly` flag in the profile;
-   - the title keeps level, role and an optional parenthesis: a product or team after a comma, dash or colon goes (D-152); a parenthesis that names a technology the profile lacks goes too (`(Node.js & Vue)` without Vue, D-154).
+    - requirements are the vacancy's, and the cases closing each are the match's: every case it cites (D-146), a `partial` one at half weight (`analysisFromMatch`);
+    - the AI-only employment, skill rows and summary paragraphs are in only when the vacancy has AI requirements (`aiRequirements`, D-137, D-143, D-144); `aiRole` (the parser's or the title's) only shifts the ranking;
+    - per employment, the cases are ranked (category fit, the match, the main stack) and the bullets counted by the profile's quotas (`analysis.ts`, ported from the old service);
+    - the title by rule (`title.ts`): the posting's title without its terms (location, remote, contract), `Senior` unless it states a level or the vacancy is middle; not English, entry-level or too long → `<Level> <Role> Engineer (<primary tech>)`;
+    - the skill rows by rule (`skills.ts`): the profile's rows in their order; every vacancy skill once (D-118, D-135, D-136), in the posting's spelling (D-140; the canonical name when the posting's is not English); of a `oneOf` group only the alternative the profile has, else the posting's first (D-153); a skill goes to the row of the profile item it spells, else the row its kind fits; technologies of the vacancy first. The vacancy's phrases (`kind: keyword`) the profile lacks go to a last row of their own (`Domain`, D-150), required first, cut to about two lines; never dropped by the fit;
+    - the stack line under the title keeps its AI items only with AI requirements (D-151); the AI studio paragraph of the summary follows its `aiOnly` flag in the profile;
+    - the title keeps level, role and an optional parenthesis: a product or team after a comma, dash or colon goes (D-152); a parenthesis that names a technology the profile lacks goes too (`(Node.js & Vue)` without Vue, D-154).
 4. One model call through the gateway's jobs (`cv-compose`, `compositionAnswerSchema`): per employment exactly its count of cases, each rewritten in three lengths, up to 6 spare cases more (`extras`, D-149, D-154), and the summary paragraphs adapted. The model sees the vacancy in the single format with the posting's own words per requirement, the ranked candidates with what the match says each closes, and the summary; never the name, contacts or letters. A general vacancy (a talent pool) makes no call: the master CV as is. A bullet that breaks a fact rule (a figure not in its case) falls back to the case's own text.
 5. The bullet check (D-153, `bullet-check.ts`): a second call (`cv-check`, `bulletCheckSchema`) reads every bullet against its case (figures, technologies, scope, results). A flagged bullet takes the check's rewrite, which a third call checks once more; flagged again (or no rewrite), it prints the case's own text. The rounds, what was flagged and the answers are stored in `report.check`.
 6. The fit (`fitting.ts`, the old loop): build, measure in tailor-tex (`/cv/measure`), shorten in order (compact summary, compact and minimal bullets, skill items below the vacancy's, then whole bullets within the minimum) until it has at most `settings.maxPages` pages and no line runs into the margin; at most 12 builds. The spare bullets start left out. Then the growth (D-149, `growCv`): while the last page is under 85 % full, the spare bullets come back (those of the two latest employments in order, then the others' by relevance), as many as the free lines should hold; a step that adds a page is undone and halved; at most 6 builds. Then the PDF (`/cv/render`); `report.fit` keeps the builds, the spares added and the last page's fill.
@@ -143,7 +143,6 @@ A dependency that hangs fails the request fast instead of filling the pool (serv
 
 503s from Postgres are logged with the reason only (never the SQL) and counted in `http_server_database_failures_total{reason}`; `db_pool_connections{state=total|idle|waiting}` shows the pool. Postgres also has a 6 s client reply deadline: a connection whose server never replies is closed and removed from the pool.
 
-
 ## Migrations
 
 `node dist/db/migrate.js` runs in the migrate Job before the new pods, while the old pods keep serving. So:
@@ -152,7 +151,6 @@ A dependency that hangs fails the request fast instead of filling the pool (serv
 - **Forward only.** There are no down migrations; a rollback in gitops brings back the old image, which works with the new schema because of the rule above.
 - **Short locks.** A DDL statement waiting for a lock holds up every later query on that table. The migration connection waits at most 1 s, below the app's 2 s, so the app's queries get through; the run (one transaction for every pending migration) is then rolled back and repeated, up to 10 times (`MIGRATION_LOCKS`, each retry logged). Once a statement holds its lock, it holds it until the end: a rewrite of a big table or an index on it is planned on its own, not mixed into a feature migration.
 - **Data in batches.** Backfilling existing rows is a job, in batches, not an `UPDATE` of the whole table in the migration.
-
 
 ## Docker
 
