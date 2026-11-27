@@ -1,7 +1,7 @@
 import { Inject, Injectable } from '@nestjs/common'
 import { and, desc, eq, inArray, sql } from 'drizzle-orm'
 import { DB } from '../common/database/database.js'
-import { cvs, legacyCvs } from '../db/schema.js'
+import { cvs } from '../db/schema.js'
 import type { CvRow, Db, NewCv, Tx } from '../db/types.js'
 import type { CvDocument } from '../tex/cv-document.js'
 import type { CompositionAnswer } from './cv-generation.schemas.js'
@@ -218,12 +218,6 @@ export class CvsRepository {
             .where(and(eq(cvs.applicationId, applicationId), eq(cvs.status, 'ready')))
             .orderBy(desc(cvs.id))
             .limit(1)
-        return row
-    }
-
-    /** An old tailor-api CV link (`legacy_cvs`). */
-    async legacy(applicationId: string) {
-        const [row] = await this.db.select().from(legacyCvs).where(eq(legacyCvs.applicationId, applicationId)).limit(1)
         return row
     }
 }

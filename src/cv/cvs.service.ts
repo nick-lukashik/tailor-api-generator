@@ -226,13 +226,8 @@ export class CvsService {
     async publicFile(applicationId: string): Promise<CvFile> {
         if (!uuid.safeParse(applicationId).success) throw notFound('CV')
         const row = await this.repository.latestReady(applicationId)
-        if (row) return this.fileOf(row)
-        // A link of the old tailor-api (ROLLOUT-V1): its file, where it always was.
-        const legacy = await this.repository.legacy(applicationId)
-        if (!legacy) throw notFound('CV')
-        return this.storedFile(legacy.fileName, legacy.fileKey, {
-            legacyApplicationId: applicationId,
-        })
+        if (!row) throw notFound('CV')
+        return this.fileOf(row)
     }
 
     private async own(userId: string, id: string) {
