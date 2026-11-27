@@ -64,6 +64,8 @@ describe('matching', () => {
         const match = await finished(requested.body.id)
         expect(match).toMatchObject({
             status: 'succeeded',
+            // Built by the current rules from a parse of the parser's current versions (D-175).
+            stale: false,
             group: 'A',
             fit: 'strong',
             score: 1,
@@ -71,6 +73,10 @@ describe('matching', () => {
             versions: {
                 profile: 5,
                 vacancy: 2,
+                vacancyParse: {
+                    prompt: 4,
+                    format: 4,
+                },
             },
             result: {
                 missingSkills: [],

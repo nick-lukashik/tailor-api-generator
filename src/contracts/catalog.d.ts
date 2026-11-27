@@ -274,6 +274,11 @@ export interface components {
             document: components["schemas"]["Vacancy"];
             source: components["schemas"]["VacancyVersionRef"];
             quoteCheck: components["schemas"]["QuoteCheck"];
+            parse: {
+                promptVersion: number;
+                formatVersion: number;
+                stale: boolean;
+            };
             applyForm: components["schemas"]["CatalogApplyForm"] | null;
             versions: components["schemas"]["VacancyVersionRef"][];
             duplicates: components["schemas"]["VacancySummary"][];

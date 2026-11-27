@@ -36,6 +36,9 @@ export const matchRuns = pgTable(
         failureCode: text('failure_code'),
         /** Known once the job read them. */
         vacancyVersion: integer('vacancy_version'),
+        /** The prompt and format of the vacancy version's parse (D-175: older than the parser's current is stale). */
+        vacancyPromptVersion: integer('vacancy_prompt_version'),
+        vacancyFormatVersion: integer('vacancy_format_version'),
         profileVersion: integer('profile_version'),
         promptVersion: integer('prompt_version').notNull(),
         formatVersion: integer('format_version').notNull(),
@@ -91,6 +94,9 @@ export const cvs = pgTable(
         matchId: uuid('match_id').notNull(),
         /** Known once the job read them. */
         vacancyVersion: integer('vacancy_version'),
+        /** The prompt and format of the vacancy version's parse (D-175: older than the parser's current is stale). */
+        vacancyPromptVersion: integer('vacancy_prompt_version'),
+        vacancyFormatVersion: integer('vacancy_format_version'),
         profileVersion: integer('profile_version'),
         promptVersion: integer('prompt_version').notNull(),
         model: text('model').notNull(),
@@ -158,6 +164,9 @@ export const packs = pgTable(
         matchId: uuid('match_id'),
         cvId: uuid('cv_id'),
         vacancyVersion: integer('vacancy_version'),
+        /** The prompt and format of the vacancy version's parse (D-175: older than the parser's current is stale). */
+        vacancyPromptVersion: integer('vacancy_prompt_version'),
+        vacancyFormatVersion: integer('vacancy_format_version'),
         profileVersion: integer('profile_version'),
         promptVersion: integer('prompt_version').notNull(),
         model: text('model').notNull(),

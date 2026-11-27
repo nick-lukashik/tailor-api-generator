@@ -51,7 +51,16 @@ export const packSchema = z
             model: z.string(),
             profile: z.int().nullable(),
             vacancy: z.int().nullable(),
+            /** The prompt and format of the vacancy version's parse; null until read. */
+            vacancyParse: z
+                .object({
+                    prompt: z.int(),
+                    format: z.int(),
+                })
+                .nullable(),
         }),
+        /** Built by older rules (D-175): its prompt or format, or its vacancy's parse, is older than current. Nothing rebuilds by itself. */
+        stale: z.boolean(),
         /** The texts and the form answers with the person's edits in (`edited`); null until ready. */
         content: packContentSchema.nullable(),
         /** The claim check of the texts and answers (as D-153 for the CV). */

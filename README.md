@@ -49,6 +49,12 @@ pnpm verify          # lint + typecheck + build + test (Docker, or TEST_DATABASE
     - the group: D for a red flag that rules the posting out (`office`, `salary`, `profession`, `location`), C for a Python primary technology, A when the base CV covers the musts and there are no red flags but `check`, else B. The model's own group stays next to it.
 5. The result and `generator.match.ready.v1` commit together.
 
+## Built by older rules (D-175)
+
+Every match, CV and materials pack records what it was built with: its prompt (and, for a match, format) version, the vacancy's version and the prompt and format of that version's parse (`versions.vacancyParse`). Its `stale` is true when any of them is older than current (the parser's current versions come from its `GET /api/v1/internal/versions`, kept a minute). Nothing rebuilds by itself: the create routes (`POST /matches` with `force: true`, `POST /cvs`, `POST /packs`) always build anew with the current rules.
+
+`POST /api/v1/internal/applications/readiness` (service token, `INTERNAL_API_TOKEN`, for tailor-api-gateway) takes `{ userId, applicationIds }` (up to 200) and answers per application the state of its newest match, CV, form answers and letters (`ready`, `running`, `none`, `failed`) and `stale: { vacancy, match, cv, materials }`. `stale.vacancy` is the catalog's card: its parse is stale, or a newer version exists than the one a part was built from; while the catalog does not answer, the parts' own versions decide.
+
 ## How a CV is made
 
 1. `POST /api/v1/cvs { applicationId, vacancyId, matchId? }` makes version N+1 of the application's CV (`queued`) and its job `generator.cv`, in one transaction; a version under way is returned instead of a second one. It follows the newest succeeded match of the vacancy (or the one named): 409 `reason: match_missing` without one.
@@ -179,7 +185,7 @@ As every api of the platform ([service runtime contract](https://github.com/nick
 - Image: `build.yml@v1.1.0` with `github-packages: true` (`@nick-lukashik/auth`), `ghcr.io/nick-lukashik/tailor-api-generator`, deployed by digest; the deploy PR updates the digest.
 - Callers listed in its folder (NetworkPolicy): `tailor-api-gateway`. It calls `tailor-api-catalog`, `tailor-api-profile`, `tailor-tex`, `llm-gateway` and `id-api` (JWKS); R2 on public 443: each of those lists it.
 - ConfigMap `tailor-api-generator-config`: `LOG_LEVEL`, `DATABASE_POOL_MAX=3` (pg-boss adds 4), the URLs (`CATALOG_URL`, `PROFILE_URL`, `LLM_GATEWAY_URL`, `TEX_URL`), `TEX_CONCURRENCY`, the models and efforts (`LLM_MATCH_*`, `LLM_CV_*`, `LLM_PACK_*`), `MATCH_ON_APPLICATION_CREATED`, `STORAGE_DRIVER=s3`, `R2_BUCKET=nl-files-prod`, `R2_PREFIX=tailor/`, `CV_PUBLIC_URL` (from the settings' domain). Everything else has its production value as the default; `ACCESS_MODE` stays `token`.
-- SealedSecret `tailor-api-generator-secrets`: `DATABASE_URL`, `RABBITMQ_URL`, `CATALOG_TOKEN`, `PROFILE_TOKEN`, `PARSER_TOKEN`, `TEX_TOKEN`, `LLM_GATEWAY_KEY`, `R2_ENDPOINT`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`. Sealed by the owner with `scripts/seal-tailor-v1.sh` of infra.
+- SealedSecret `tailor-api-generator-secrets`: `DATABASE_URL`, `RABBITMQ_URL`, `INTERNAL_API_TOKEN` (the gateway's `GENERATOR_TOKEN` or what it names it), `CATALOG_TOKEN`, `PROFILE_TOKEN`, `PARSER_TOKEN`, `TEX_TOKEN`, `LLM_GATEWAY_KEY`, `R2_ENDPOINT`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`. Sealed by the owner with `scripts/seal-tailor-v1.sh` of infra.
 - Data: database and role `tailor_generator`; RabbitMQ user `tailor-api-generator`, exchange `tailor-generator.events`, queue `tailor-api-generator.application-created`; files in R2 `nl-files-prod` under `tailor/`. Memory 256/768 MiB (the PDFs and `pdftoppm`).
 - Migrations: the Sync-hook Job `node dist/db/migrate.js` (wave 0) before the Deployment; the rules of a migration are in "Migrations".
 

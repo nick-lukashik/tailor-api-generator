@@ -1,5 +1,6 @@
 import { Module } from '@nestjs/common'
 import { CatalogClient } from '../clients/catalog.client.js'
+import { ParserClient } from '../clients/parser.client.js'
 import { ProfileClient } from '../clients/profile.client.js'
 import { CvsRepository } from '../cv/cvs.repository.js'
 import { LlmGatewayClient } from '../llm/llm-gateway.client.js'
@@ -22,6 +23,7 @@ import { PacksService } from './packs.service.js'
         CvsRepository,
         CatalogClient,
         ProfileClient,
+        ParserClient,
         LlmGatewayClient,
     ],
 })

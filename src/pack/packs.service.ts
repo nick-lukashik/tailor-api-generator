@@ -1,6 +1,7 @@
 import { Inject, Injectable } from '@nestjs/common'
 import type { ConfigType } from '@nestjs/config'
 import { z } from 'zod'
+import { ParserClient } from '../clients/parser.client.js'
 import { ProfileClient } from '../clients/profile.client.js'
 import { DB } from '../common/database/database.js'
 import { AppError, notFound } from '../common/http/app-error.js'
@@ -9,6 +10,7 @@ import { packConfig } from '../config/config.js'
 import { cvFileName } from '../cv/cv-file-name.js'
 import type { PackEdits } from '../db/schema.js'
 import type { Db, PackRow } from '../db/types.js'
+import { type ParserVersions, packStale } from '../versions/stale.js'
 import { letterPdf } from './letter-pdf.js'
 import { PackJob } from './pack.job.js'
 import { PACK_PROMPT_VERSION } from './pack.prompt.js'
@@ -55,9 +57,10 @@ export class PacksService {
         private readonly repository: PacksRepository,
         private readonly job: PackJob,
         private readonly profiles: ProfileClient,
+        private readonly parser: ParserClient,
     ) {}
 
-    toPack(row: PackRow): Pack {
+    toPack(row: PackRow, parser?: ParserVersions): Pack {
         return {
             id: row.id,
             applicationId: row.applicationId,
@@ -72,7 +75,15 @@ export class PacksService {
                 model: row.model,
                 profile: row.profileVersion,
                 vacancy: row.vacancyVersion,
+                vacancyParse:
+                    row.vacancyPromptVersion !== null && row.vacancyFormatVersion !== null
+                        ? {
+                              prompt: row.vacancyPromptVersion,
+                              format: row.vacancyFormatVersion,
+                          }
+                        : null,
             },
+            stale: packStale(row, parser),
             content: row.content ? withEdits(row.content, row.edits ?? null) : null,
             check: row.check
                 ? {
@@ -113,17 +124,18 @@ export class PacksService {
             await this.job.request(tx, created.id)
             return created
         })
-        return this.toPack(row)
+        return this.toPack(row, await this.parser.versions())
     }
 
     async get(userId: string, id: string): Promise<Pack> {
-        return this.toPack(await this.own(userId, id))
+        return this.toPack(await this.own(userId, id), await this.parser.versions())
     }
 
     async list(userId: string, query: PackListQuery) {
         const rows = await this.repository.list(userId, query, query.limit)
+        const parser = await this.parser.versions()
         return {
-            items: rows.map(row => this.toPack(row)),
+            items: rows.map(row => this.toPack(row, parser)),
         }
     }
 
@@ -137,7 +149,7 @@ export class PacksService {
             1,
         )
         if (!row) throw notFound('Pack')
-        return this.toPack(row)
+        return this.toPack(row, await this.parser.versions())
     }
 
     /** The person's own text in place of a made one; an empty text goes back to what was made. */
@@ -160,7 +172,7 @@ export class PacksService {
         else delete edits.texts[input.kind]
         const saved = await this.repository.setEdits(row.id, edits)
         if (!saved) throw new AppError('CONFLICT', 'The pack is not ready yet')
-        return this.toPack(saved)
+        return this.toPack(saved, await this.parser.versions())
     }
 
     /** The cover letter as it stands (the person's edit, else as made) as a PDF for an upload field (D-154). */
@@ -171,7 +183,7 @@ export class PacksService {
         fileName: string
         pdf: Buffer
     }> {
-        const pack = this.toPack(await this.own(userId, id))
+        const pack = this.toPack(await this.own(userId, id), await this.parser.versions())
         const text = pack.content?.texts.coverLetter.text.trim()
         if (!text) throw notFound('Cover letter')
         const { document } = await this.profiles.cvInput(userId)

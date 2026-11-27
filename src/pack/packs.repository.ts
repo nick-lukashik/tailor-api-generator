@@ -64,6 +64,8 @@ export class PacksRepository {
         id: string,
         values: {
             vacancyVersion: number
+            vacancyPromptVersion: number
+            vacancyFormatVersion: number
             profileVersion: number
             matchId: string | null
             cvId: string | null
@@ -175,5 +177,17 @@ export class PacksRepository {
             .where(and(...where))
             .orderBy(desc(packs.id))
             .limit(limit)
+    }
+
+    /** The newest version of each application. */
+    async newestOf(userId: string, applicationIds: string[]): Promise<PackRow[]> {
+        if (!applicationIds.length) return []
+        return this.db
+            .selectDistinctOn([
+                packs.applicationId,
+            ])
+            .from(packs)
+            .where(and(eq(packs.userId, userId), inArray(packs.applicationId, applicationIds)))
+            .orderBy(packs.applicationId, desc(packs.id))
     }
 }

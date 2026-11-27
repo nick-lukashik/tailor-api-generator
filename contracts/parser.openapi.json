@@ -649,6 +649,160 @@
         ]
       }
     },
+    "/api/v1/internal/versions": {
+      "get": {
+        "operationId": "InternalDictionaryController_versions_v1",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ParserVersions"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid access token, or no service token on an internal route (UNAUTHORIZED)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal error (INTERNAL)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "A dependency (Postgres, the identity keys) busy, over its time budget or down, retry later (UNAVAILABLE)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "504": {
+            "description": "Request over its 10 s budget (TIMEOUT)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "summary": "The prompt and format versions a parse made now records (D-175), for tailor-api-catalog",
+        "tags": [
+          "internal"
+        ]
+      }
+    },
+    "/api/v1/internal/vacancies/{id}/reparse": {
+      "post": {
+        "description": "The raw item is the one the catalog's card names. An earlier answer of the same text and versions is taken without a model call. 409 while a parse is under way; 404 for a vacancy the catalog does not have.",
+        "operationId": "InternalDictionaryController_reparse_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Parse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid access token, or no service token on an internal route (UNAUTHORIZED)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found (NOT_FOUND)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The item is not in a state that allows this (CONFLICT)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal error (INTERNAL)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "A dependency (Postgres, the identity keys) busy, over its time budget or down, retry later (UNAVAILABLE)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "504": {
+            "description": "Request over its 10 s budget (TIMEOUT)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Parse the vacancy's raw item again with the current prompt and format (D-175), for tailor-api-gateway",
+        "tags": [
+          "internal"
+        ]
+      }
+    },
     "/api/v1/internal/skill-families": {
       "get": {
         "operationId": "InternalDictionaryController_families_v1",
@@ -1736,6 +1890,26 @@
         "required": [
           "name",
           "kind"
+        ],
+        "additionalProperties": false
+      },
+      "ParserVersions": {
+        "type": "object",
+        "properties": {
+          "promptVersion": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "formatVersion": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          }
+        },
+        "required": [
+          "promptVersion",
+          "formatVersion"
         ],
         "additionalProperties": false
       },

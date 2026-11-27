@@ -40,7 +40,16 @@ export const cvSchema = z
             /** Known once the job read them. */
             profile: z.int().nullable(),
             vacancy: z.int().nullable(),
+            /** The prompt and format of the vacancy version's parse; null until read. */
+            vacancyParse: z
+                .object({
+                    prompt: z.int(),
+                    format: z.int(),
+                })
+                .nullable(),
         }),
+        /** Built by older rules (D-175): its prompt or format, or its vacancy's parse, is older than current. Nothing rebuilds by itself. */
+        stale: z.boolean(),
         /** The CV's title: its headline and its file name. Known once the job planned it. */
         title: z.string().nullable(),
         /** What code decided before the model call; null until planned. */

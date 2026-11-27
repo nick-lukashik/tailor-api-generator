@@ -69,6 +69,8 @@ export class CvsRepository {
         id: string,
         values: {
             vacancyVersion: number
+            vacancyPromptVersion: number
+            vacancyFormatVersion: number
             profileVersion: number
             inputs: CvInputs
             title: string

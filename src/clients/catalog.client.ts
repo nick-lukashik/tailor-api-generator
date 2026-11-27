@@ -35,6 +35,10 @@ const cardFieldsSchema = z.looseObject({
             }),
         ),
     }),
+    /** Whether the parse of the current version is stale (D-175): readiness reads it. */
+    parse: z.looseObject({
+        stale: z.boolean(),
+    }),
     applyForm: z
         .looseObject({
             fields: z.array(z.looseObject({})),

@@ -33,6 +33,9 @@ import {
 /** The person every test acts as unless it says otherwise. */
 export const OWNER = '019a5f00-0000-7000-8000-00000000a001'
 
+/** The service token of `/api/v1/internal/*` in tests (the gateway's). */
+export const INTERNAL_TOKEN = 'test-internal-token-0123456789abcdef'
+
 export type TestApp = Awaited<ReturnType<typeof startApp>>
 
 /**
@@ -50,6 +53,10 @@ export async function startApp(overrides: Record<string, string | undefined> = {
     const profile = await startInternal(PROFILE_TEST_TOKEN)
     const parser = await startInternal(PARSER_TEST_TOKEN)
     parser.put('/skill-families', TEST_FAMILIES)
+    parser.put('/versions', {
+        promptVersion: 4,
+        formatVersion: 4,
+    })
     const llm = await startLlmGateway()
     const tex = await startTex()
     const files = await mkdtemp(join(tmpdir(), 'generator-files-'))
@@ -75,6 +82,7 @@ export async function startApp(overrides: Record<string, string | undefined> = {
         PROFILE_TOKEN: PROFILE_TEST_TOKEN,
         PARSER_URL: parser.url,
         PARSER_TOKEN: PARSER_TEST_TOKEN,
+        INTERNAL_API_TOKEN: INTERNAL_TOKEN,
         LLM_GATEWAY_URL: llm.url,
         LLM_GATEWAY_KEY: LLM_TEST_KEY,
         LLM_MATCH_MODEL: 'test-model',
