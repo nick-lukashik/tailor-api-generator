@@ -57,7 +57,7 @@ describe('the CV of a general vacancy', () => {
                 'c2',
             ],
         })
-        expect(fitted.summary).toEqual(document.summary.filter(item => !item.aiOnly).map(item => item.compact))
+        expect(fitted.summary).toEqual(document.summary.map(item => item.compact))
         expect(fitted.jobs[0]?.bullets).toEqual([
             {
                 id: 'fixed-1-0',

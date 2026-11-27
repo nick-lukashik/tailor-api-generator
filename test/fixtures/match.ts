@@ -122,7 +122,6 @@ export const profileDocument = () => ({
             title: 'Senior Backend Engineer',
             start: '2021-01',
             end: null,
-            aiOnly: false,
         },
     ],
     cases: [
@@ -155,7 +154,6 @@ export const profileDocument = () => ({
     skills: [
         {
             label: 'Backend',
-            aiOnly: false,
             items: [
                 {
                     name: 'TypeScript',
@@ -203,15 +201,13 @@ export const profileDocument = () => ({
 })
 
 /** The base CV of that profile. */
-export const baseCv = (version: number, withAiOnly: boolean) => ({
+export const baseCv = (version: number) => ({
     version,
-    withAiOnly,
     employments: [
         {
             id: 'acme',
             company: 'Acme Freight',
             title: 'Senior Backend Engineer',
-            aiOnly: false,
             caseIds: [
                 'A1',
             ],
@@ -223,7 +219,6 @@ export const baseCv = (version: number, withAiOnly: boolean) => ({
     skillRows: [
         {
             label: 'Backend',
-            aiOnly: false,
             items: [
                 'TypeScript',
                 'PostgreSQL',

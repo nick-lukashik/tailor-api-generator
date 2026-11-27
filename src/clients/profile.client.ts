@@ -31,7 +31,6 @@ export const profileDocumentSchema = z.looseObject({
             title: text,
             start: text.nullable().optional(),
             end: text.nullable().optional(),
-            aiOnly: z.boolean().optional(),
         }),
     ),
     cases: z.array(
@@ -76,7 +75,6 @@ export const profileDocumentSchema = z.looseObject({
         .array(
             z.looseObject({
                 label: text,
-                aiOnly: z.boolean().optional(),
                 items: z.array(
                     z.looseObject({
                         name: text,
@@ -135,24 +133,21 @@ const fullProfileSchema = z.object({
 })
 export type FullProfile = z.output<typeof fullProfileSchema>
 
-/** `GET /api/v1/internal/profiles/:userId/base-cv`: what the base CV prints (D-137). */
+/** `GET /api/v1/internal/profiles/:userId/base-cv`: what the base CV prints, the same for every vacancy (D-161). */
 const baseCvSchema = z.object({
     version: z.number().int(),
-    withAiOnly: z.boolean(),
     employments: z.array(
-        z.object({
+        z.looseObject({
             id: text,
             company: text,
             title: text,
-            aiOnly: z.boolean(),
             caseIds: z.array(text),
         }),
     ),
     caseIds: z.array(text),
     skillRows: z.array(
-        z.object({
+        z.looseObject({
             label: text,
-            aiOnly: z.boolean(),
             items: z.array(text),
         }),
     ),
@@ -179,11 +174,11 @@ export class ProfileClient {
         return profile.data
     }
 
-    async baseCv(userId: string, withAiOnly: boolean, signal?: AbortSignal): Promise<BaseCv> {
+    async baseCv(userId: string, signal?: AbortSignal): Promise<BaseCv> {
         const body = await internalGet(
             'profile',
             this.config,
-            `/profiles/${encodeURIComponent(userId)}/base-cv?withAiOnly=${withAiOnly}`,
+            `/profiles/${encodeURIComponent(userId)}/base-cv`,
             signal,
         )
         const cv = baseCvSchema.safeParse(body)

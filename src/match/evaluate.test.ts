@@ -175,7 +175,6 @@ const profile: ProfileDocument = {
 
 const baseCv: BaseCv = {
     version: 5,
-    withAiOnly: false,
     employments: [],
     caseIds: [
         'C1',
@@ -184,7 +183,6 @@ const baseCv: BaseCv = {
     skillRows: [
         {
             label: 'Backend',
-            aiOnly: false,
             items: [
                 'Node.js',
             ],
@@ -257,7 +255,6 @@ describe('evaluate', () => {
         ])
         // The soft R3 does not decide the base CV; R2 is only partial.
         expect(result.baseCv).toEqual({
-            withAiOnly: false,
             coversMusts: false,
             uncovered: [
                 'R2',

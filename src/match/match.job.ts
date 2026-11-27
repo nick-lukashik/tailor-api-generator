@@ -180,8 +180,7 @@ export class MatchJob implements OnModuleInit, OnApplicationBootstrap {
     private async match(run: MatchRunRow, signal: AbortSignal): Promise<Outcome> {
         const card = await this.catalog.card(run.vacancyId, signal)
         const profile = await this.profiles.profile(run.userId, signal)
-        // D-137, D-143: the AI-only parts of the base CV only for a vacancy with AI requirements.
-        const baseCv = await this.profiles.baseCv(run.userId, card.document.aiRequirements, signal)
+        const baseCv = await this.profiles.baseCv(run.userId, signal)
         // A save between the two reads: the next try reads both again.
         if (baseCv.version !== profile.version) throw new Retry('profile_changed')
         await this.repository.setVersions(run.id, card.vacancy.version, profile.version)

@@ -199,15 +199,13 @@ const employment = z.strictObject({
     format: z.enum(workFormats).optional(),
     /** Position on the CV, smaller first. */
     order: z.number().int().min(0).max(1_000).default(0),
-    /** How many bullets: for AI vacancies and for the rest. */
+    /** How many bullets: `general` is the one every CV uses (D-161); `ai` is no longer read. */
     quota: z
         .strictObject({
             general: quota,
             ai: quota,
         })
         .optional(),
-    /** Shown only for AI vacancies. */
-    aiOnly: z.boolean().default(false),
     /** Bullets printed as written, whatever the vacancy. */
     fixedBullets: list(z.string().min(1).max(LINE), 20),
     projects: list(project, 100),
@@ -295,8 +293,6 @@ export const skillsSchema = list(
     z.strictObject({
         /** `Frontend`, `AI and LLM`. */
         label: z.string().min(1).max(100),
-        /** Only in AI CVs: the base CV leaves the row out. */
-        aiOnly: z.boolean().default(false),
         items: list(
             z.strictObject({
                 name: z.string().min(1).max(100),
@@ -377,8 +373,6 @@ export const summarySchema = list(
         id: slugSchema,
         full: text(PARAGRAPH),
         compact: text(PARAGRAPH),
-        /** Only in AI CVs: the base CV leaves the paragraph out. */
-        aiOnly: z.boolean().default(false),
     }),
     20,
 ).meta({

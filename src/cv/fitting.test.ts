@@ -108,7 +108,6 @@ const fitted = (tailored: TailoredContent, measure = measureOf(), maxPages = 1) 
                 buildTailoredCv(profile, tailored, state, {
                     headline: 'Backend Engineer',
                     keywords: [],
-                    withAiOnly: false,
                 }),
             bulletIds: new Map(
                 tailored.jobs.flatMap(job =>
@@ -130,7 +129,6 @@ describe('fitting a CV to its pages', () => {
             buildTailoredCv(aiProfile(), content(2), initialFitState(), {
                 headline: 'x',
                 keywords: [],
-                withAiOnly: false,
             }),
         )
         expect(overflowLines(measurement, 3)).toBe(0)

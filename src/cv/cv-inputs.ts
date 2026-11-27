@@ -11,8 +11,6 @@ export const cvInputsSchema = z
         title: z.string(),
         /** The role is about AI (D-115): the title and the emphasis. */
         aiRole: z.boolean(),
-        /** The AI-only employment, skill rows and summary are in: the vacancy has AI requirements (D-137, D-143). */
-        withAiOnly: z.boolean(),
         /** Per employment: how many bullets and spares, the code's pick and every case offered to the model, ranked. */
         employments: z.array(
             z.object({

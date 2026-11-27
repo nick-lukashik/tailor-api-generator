@@ -409,8 +409,7 @@ type Entity = {
 }
 
 /**
- * The CV's skill rows: the profile's rows (`rows`, already without the
- * AI-only ones outside an AI role) in their order with their labels; the
+ * The CV's skill rows: the profile's rows (`rows`) in their order with their labels; the
  * model's items for a row when it names a skill of the profile or one the
  * vacancy names, in the vacancy's spelling; then every profile item the
  * model left out; then every vacancy skill still missing, in the row of the

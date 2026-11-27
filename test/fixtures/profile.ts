@@ -82,7 +82,6 @@ export const exampleProfile = () => ({
                     target: 4,
                 },
             },
-            aiOnly: false,
             fixedBullets: [],
             projects: [
                 {
@@ -152,7 +151,6 @@ export const exampleProfile = () => ({
     skills: [
         {
             label: 'Frontend',
-            aiOnly: false,
             items: [
                 {
                     name: 'React',
@@ -189,7 +187,6 @@ export const exampleProfile = () => ({
             id: 'profile',
             full: 'An engineer who ships.',
             compact: 'Ships.',
-            aiOnly: false,
         },
     ],
     story: {

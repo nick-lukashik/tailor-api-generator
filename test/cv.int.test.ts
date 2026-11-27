@@ -219,7 +219,6 @@ describe('tailored CVs', () => {
                 vacancy: 3,
             },
             title: 'Senior Backend Engineer',
-            withAiOnly: false,
             pages: 2,
             file: {
                 name: 'Alex-Example-Senior-Backend-Engineer-CV.pdf',
@@ -227,7 +226,7 @@ describe('tailored CVs', () => {
                 publicUrl: `https://cv.example.com/${applicationId}/Alex-Example-Senior-Backend-Engineer-CV.pdf`,
             },
         })
-        // Every vacancy skill in the posting's spelling, the AI-only parts out (no AI requirements).
+        // Every vacancy skill in the posting's spelling; every employment, AI requirements or not (D-161).
         expect(cv.inputs.vacancySkills.map((skill: { name: string }) => skill.name)).toEqual([
             'TypeScript',
             'Postgres',
@@ -235,6 +234,7 @@ describe('tailored CVs', () => {
         ])
         expect(cv.inputs.employments.map((item: { employmentId: string }) => item.employmentId)).toEqual([
             'acme',
+            'signal',
         ])
 
         // Two model calls: the bullets and the summary (the person's own instructions last, no title or skills asked), then the check.
@@ -277,6 +277,7 @@ describe('tailored CVs', () => {
         expect(document.headline).toBe('Senior Backend Engineer')
         expect(document.jobs.map(job => job.company)).toEqual([
             'Acme Example',
+            'Signal Example',
         ])
         expect(document.jobs[0]?.bullets.map(bullet => bullet.text)).toContain(
             'Built the order API on PostgreSQL with typed contracts and careful migrations for every release.',
@@ -289,7 +290,7 @@ describe('tailored CVs', () => {
                 'Distributed systems',
             ]),
         )
-        expect(document.skills.map(row => row.label)).not.toContain('AI and LLM')
+        expect(document.skills.map(row => row.label)).toContain('AI and LLM')
         // A phrase of the vacancy the profile lacks goes to a last row of its own (D-150).
         expect(document.skills.at(-1)).toEqual({
             label: 'Domain',
@@ -377,15 +378,14 @@ describe('tailored CVs', () => {
             vacancyVersion: 3,
             fileName: 'Alex-Example-Senior-Backend-Engineer-CV.pdf',
             pages: 2,
-            withAiOnly: false,
         })
     })
 
-    it('prints the AI-only parts for a vacancy with AI requirements', async () => {
+    it('prints the AI employment and the AI skill row for a vacancy without AI requirements (D-161)', async () => {
         t.llm.answer(answers())
         const { vacancyId, applicationId } = await given(
             vacancy({
-                aiRequirements: true,
+                aiRequirements: false,
             }),
         )
         const requested = await (await t.as()).post('/api/v1/cvs').send({
@@ -394,7 +394,6 @@ describe('tailored CVs', () => {
         })
         const cv = await finished(requested.body.id)
         expect(cv.status).toBe('ready')
-        expect(cv.withAiOnly).toBe(true)
         const document = t.tex.requests.find(item => item.route === 'render')?.document as {
             skills: {
                 label: string

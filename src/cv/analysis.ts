@@ -6,7 +6,8 @@ import { matchingStack } from './skills.js'
  * The analysis of a tailored CV, ported from Work Finder (resume/domain:
  * references, role-policy, scoring, selection): the vacancy's requirements
  * and the match's cases for each (`analysisFromMatch`), the AI-role decision
- * (D-115), the cases each employment may print and their ranking.
+ * (D-115: the title and the emphasis only), the cases each employment may
+ * print and their ranking. Every employment is in every CV (D-161).
  */
 
 export type CaseCategory = (typeof caseCategories)[number]
@@ -34,8 +35,6 @@ export type Analysis = {
     vacancyKindReason: string
     aiRole: boolean
     aiRoleReason: string
-    /** The AI-only parts (the AI-only employment, the AI skill rows and summary) print: the vacancy has AI requirements (D-137, D-143). */
-    withAiOnly: boolean
     requirements: Requirement[]
     matches: Match[]
 }
@@ -47,10 +46,10 @@ const AI_TITLE =
     /forward[\s-]*deployed|\bllms?\b|\bapplied\s+(ai|ml)\b|\bgen(erative)?[\s-]*ai\b|\bai\b[^,;|()]*\b(engineer|developer)\b/i
 
 /**
- * D-115: the AI-only parts of the profile (employments, skill rows, summary
- * paragraphs) are in only for an applied-AI, LLM engineer or forward-deployed
- * engineer vacancy. The model decides it in the analysis; a title that names
- * such a role says so on its own.
+ * D-115: an applied-AI, LLM engineer or forward-deployed engineer vacancy:
+ * the ranking weighs AI cases higher and the summary leans on them. The
+ * parser decides it; a title that names such a role says so on its own.
+ * Nothing is left out of a CV for it (D-161).
  */
 export const decideAiRole = (title: string, modelAiRole: boolean) => modelAiRole || AI_TITLE.test(title)
 
@@ -216,20 +215,19 @@ export type EmploymentPlan = {
 /** Bullets an employment may print at most (the template's 20, fixed bullets first). */
 const BULLETS_MAX = 20
 
-/** Employments a CV for this vacancy prints, by `order`: the AI-only ones only with AI requirements (D-137). */
-export const tailoredEmployments = (profile: ProfileDocument, withAiOnly: boolean) =>
+/** Employments a CV prints, by `order`: every one of them (D-161). */
+export const tailoredEmployments = (profile: ProfileDocument) =>
     profile.employments
         .map((employment, index) => ({
             employment,
             index,
         }))
-        .filter(({ employment }) => withAiOnly || !employment.aiOnly)
         .sort((a, b) => a.employment.order - b.employment.order || a.index - b.index)
         .map(({ employment }) => employment)
 
 /**
- * Per employment: its quota (the AI one for an AI role, the general one
- * otherwise; every eligible case without a quota), its target capped by the
+ * Per employment: its quota (the general one; every eligible case without a
+ * quota), its target capped by the
  * eligible cases and the template's bullets, its cases ranked by score (plus
  * the bonus for the vacancy's main stack), and the code's suggestion the
  * composition may revise. The CV prints exactly `target` bullets; only the
@@ -244,7 +242,7 @@ export function planEmployments(profile: ProfileDocument, title: string, analysi
     ])
     const stack = mainStack(analysis.requirements)
     const usedGroups = new Set<string>()
-    return tailoredEmployments(profile, analysis.withAiOnly).map(employment => {
+    return tailoredEmployments(profile).map(employment => {
         const room = Math.max(0, BULLETS_MAX - employment.fixedBullets.length)
         const ranked = profile.cases
             .filter(item => item.employmentId === employment.id && item.active && eligible(item, texts))
@@ -258,7 +256,7 @@ export function planEmployments(profile: ProfileDocument, title: string, analysi
                 item,
                 score,
             }))
-        const configured = employment.quota?.[analysis.withAiOnly ? 'ai' : 'general']
+        const configured = employment.quota?.general
         const target = Math.min(room, ranked.length, configured?.target ?? ranked.length)
         const quota = {
             min: Math.min(target, configured?.min ?? 0),
@@ -292,9 +290,9 @@ export type MatchSource = {
 /**
  * The analysis of a vacancy from the single format and its match, instead of
  * the old analysis call: requirements are the vacancy's (D-132), a requirement
- * a case closes is a match of 1, a partial one of 0.5. The AI-only parts
- * follow `aiRequirements` (D-137, D-143); `aiRole` (title, emphasis) stays the
- * parser's, or a title that names an AI role.
+ * a case closes is a match of 1, a partial one of 0.5. `aiRole` (title,
+ * emphasis) stays the parser's, or a title that names an AI role;
+ * `aiRequirements` is only a filter of the catalog and changes nothing here (D-161).
  */
 export function analysisFromMatch(
     vacancy: {
@@ -303,7 +301,6 @@ export function analysisFromMatch(
         title: string | null
         aiRole: boolean
         aiRoleReason: string
-        aiRequirements: boolean
         requirementItems: {
             id: string
             text: string
@@ -345,7 +342,6 @@ export function analysisFromMatch(
         vacancyKindReason: vacancy.kindReason,
         aiRole: decideAiRole(vacancy.title ?? '', vacancy.aiRole),
         aiRoleReason: vacancy.aiRoleReason,
-        withAiOnly: vacancy.aiRequirements,
         requirements,
         matches,
     }

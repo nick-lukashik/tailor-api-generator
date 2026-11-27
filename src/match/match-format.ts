@@ -4,7 +4,7 @@ import { z } from 'zod'
  * The match of one profile version and one vacancy version: what the model
  * says (`modelMatchSchema`) and what code makes of it (`matchResultSchema`).
  */
-export const MATCH_FORMAT_VERSION = 3
+export const MATCH_FORMAT_VERSION = 4
 
 /*
  * Version 2: a must requirement that is only partly shown counts as covered by
@@ -14,6 +14,7 @@ export const MATCH_FORMAT_VERSION = 3
  * Version 3 (D-145, D-146, D-147): alternatives (`oneOf`) are one group, a must
  * is covered when a printed case closes it or the base CV names every
  * technology it asks for, and a `check` flag never stops group A.
+ * Version 4 (D-161): one base CV for every vacancy, no AI-only parts.
  */
 
 export const coverages = [
@@ -115,8 +116,6 @@ export const matchResultSchema = z
         /** Technologies the vacancy names as a plus that the profile does not name. */
         missingNiceSkills: z.array(z.string()),
         baseCv: z.object({
-            /** The base CV of D-137: its AI-only parts only for a vacancy with AI requirements. */
-            withAiOnly: z.boolean(),
             /**
              * Every must requirement (but the soft ones: collaboration, ownership) is closed by a case the base CV
              * prints, or is partly shown and every technology it asks for is named in the base CV; and the base CV

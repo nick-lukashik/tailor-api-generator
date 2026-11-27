@@ -280,9 +280,9 @@ export function bulletChanges(jobs: TailoredJob[], cases: ProfileCase[], stack: 
     }
 }
 
-/** The summary paragraphs for this vacancy (the AI-only ones only for an AI role, D-115), at most the template's 2. */
-export const tailoredSummarySource = (profile: ProfileDocument, withAiOnly: boolean) =>
-    profile.summary.filter(item => (withAiOnly || !item.aiOnly) && (item.full || item.compact)).slice(0, 2)
+/** The summary paragraphs of every CV (D-161), at most the template's 2. */
+export const tailoredSummarySource = (profile: ProfileDocument) =>
+    profile.summary.filter(item => item.full || item.compact).slice(0, 2)
 
 /** Years of experience the summary may state, from `careerStartYear`. */
 const experienceYears = (profile: ProfileDocument, now: Date) =>
@@ -291,11 +291,10 @@ const experienceYears = (profile: ProfileDocument, now: Date) =>
 /** The model's paragraph where it keeps the figures of the profile's summary, else the profile's own. */
 export function composeSummary(
     profile: ProfileDocument,
-    withAiOnly: boolean,
     answer: CompositionAnswer['summary'],
     now = new Date(),
 ): TailoredSummary[] {
-    const source = tailoredSummarySource(profile, withAiOnly)
+    const source = tailoredSummarySource(profile)
     const years = experienceYears(profile, now)
     const allowed = new Set([
         ...profile.summary.flatMap(item => [
@@ -325,9 +324,8 @@ export function composeSummary(
     })
 }
 
-/** The profile's skill rows this CV prints: the AI-only ones only for a vacancy with AI requirements (D-137). */
-export const cvSkillRows = (profile: ProfileDocument, withAiOnly: boolean) =>
-    profile.skills.filter(row => withAiOnly || !row.aiOnly).slice(0, 14)
+/** The profile's skill rows a CV prints: every one (D-161), at most the template's 14. */
+export const cvSkillRows = (profile: ProfileDocument) => profile.skills.slice(0, 14)
 
 /** The keys of what the person has: skill rows (all of them) and the technologies of active cases. */
 export const profileKeysOf = (profile: ProfileDocument) =>
@@ -343,13 +341,12 @@ export const profileKeysOf = (profile: ProfileDocument) =>
  */
 export function composeSkills(
     profile: ProfileDocument,
-    withAiOnly: boolean,
     vacancySkills: VacancySkill[],
     analysis: Pick<Analysis, 'requirements'>,
 ): TailoredSkillRow[] {
     const { inRows, domain } = splitDomain(vacancySkills, profileKeysOf(profile))
     const rows = tailorSkills({
-        rows: cvSkillRows(profile, withAiOnly),
+        rows: cvSkillRows(profile),
         model: [],
         vacancySkills: inRows,
         vacancyTechnologies: analysis.requirements.flatMap(requirement => requirement.technologies),

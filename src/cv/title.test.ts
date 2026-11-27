@@ -1,5 +1,4 @@
 import { describe, expect, it } from 'vitest'
-import { cvStackLine } from './master-cv.js'
 import { skillKey } from './skills.js'
 import { CV_TITLE_MAX, cvTitle, ruleTitle, validCvTitle } from './title.js'
 
@@ -195,13 +194,5 @@ describe('the title by rule', () => {
                 primaryTech: null,
             }),
         ).toBe('Lead Full-Stack Engineer')
-    })
-})
-
-describe('the stack line (D-151)', () => {
-    it('drops its AI items without the AI-only parts', () => {
-        const line = 'TypeScript · React · Node.js · Python · AI/LLM'
-        expect(cvStackLine(line, false)).toBe('TypeScript · React · Node.js · Python')
-        expect(cvStackLine(line, true)).toBe(line)
     })
 })
