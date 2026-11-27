@@ -354,52 +354,6 @@ export function vacancySkillsOf(
     ]
 }
 
-/** The label of the vacancy's phrases in the CV's language (D-150). */
-export const DOMAIN_LABEL: Record<string, string> = {
-    en: 'Domain',
-    ru: 'Предметная область',
-}
-
-/** About two printed lines of the template after the label. */
-export const DOMAIN_MAX_CHARS = 190
-
-/**
- * D-150: the vacancy's phrases (`kind: keyword`) the profile does not have
- * go to one last row of their own instead of the technology rows, required
- * ones first, cut so the row never takes more than two lines. A phrase the
- * profile has stays in its row, in the posting's spelling.
- */
-export function splitDomain(
-    vacancySkills: VacancySkill[],
-    profileKeys: ReadonlySet<string>,
-): {
-    inRows: VacancySkill[]
-    domain: string[]
-} {
-    const inRows: VacancySkill[] = []
-    const phrases: VacancySkill[] = []
-    for (const skill of vacancySkills) {
-        const known = coveredKeys(skill.name).some(key => profileKeys.has(key))
-        if (skill.kind === 'keyword' && !known) phrases.push(skill)
-        else inRows.push(skill)
-    }
-    const domain: string[] = []
-    let length = 0
-    for (const skill of [
-        ...phrases.filter(item => item.required),
-        ...phrases.filter(item => !item.required),
-    ]) {
-        const next = length + (domain.length ? 2 : 0) + skill.name.length
-        if (next > DOMAIN_MAX_CHARS) continue
-        domain.push(skill.name)
-        length = next
-    }
-    return {
-        inRows,
-        domain,
-    }
-}
-
 type Entity = {
     /** The profile row it belongs to, -1 for a skill only the vacancy has. */
     row: number

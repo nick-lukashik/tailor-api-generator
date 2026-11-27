@@ -1,12 +1,12 @@
 import type { ProfileDocument } from '../profile/profile.schemas.js'
 import type { Analysis, EmploymentPlan } from './analysis.js'
+import type { CvBase, CvSummaryParagraph } from './base-cv.js'
 import type { CompositionAnswer } from './cv-generation.schemas.js'
 import {
-    DOMAIN_LABEL,
-    DROPPABLE_BELOW,
+    isAscii,
     profileSkillKeys,
     skillKey,
-    splitDomain,
+    skillParts,
     type TailoredSkillRow,
     tailorSkills,
     textSkillKeys,
@@ -38,7 +38,7 @@ export type TailoredBullet = {
     score: number
     /** True when the rewrite broke a rule and the case's own text is printed. */
     sourced: boolean
-    /** A spare bullet beyond the quota: printed only while the page has room (D-149). */
+    /** Written beyond the target to fill the last page (`cvRules.fillPages`): the fit drops it first. */
     extra?: boolean
 }
 
@@ -48,11 +48,7 @@ export type TailoredJob = {
     bullets: TailoredBullet[]
 }
 
-export type TailoredSummary = {
-    id: string
-    full: string
-    compact: string
-}
+export type TailoredSummary = CvSummaryParagraph
 
 /** The CV's content before fitting: what the fit shortens and the document is built from. */
 export type TailoredContent = {
@@ -142,19 +138,15 @@ export function bulletVariants(
 }
 
 /**
- * The bullets of each employment, exactly the quota's target: the model's
- * choice, in its order, of the employment's own ranked cases, one per
- * achievement group on the whole CV, its first `target` only; topped up to
- * the target from the code's suggestion, then the ranking, in rank order,
- * with the cases' own text. An employment the model left out gets the
- * suggestion. Only the fit prints fewer, down to the minimum.
+ * The bullets of each employment: the model's choice, in its order, of the
+ * employment's own ranked cases, one per achievement group on the whole CV,
+ * up to its target plus the cases written to fill the page; topped up from
+ * the code's suggestion, then the ranking, in rank order, with the cases' own
+ * text. Bullets past the target are `extra`: the fit drops them first. An
+ * employment the model left out gets the suggestion. Only the fit prints
+ * fewer, down to the minimum.
  */
-export function composeJobs(
-    plans: EmploymentPlan[],
-    answer: CompositionAnswer['employments'],
-    extras: CompositionAnswer['extras'] = [],
-    extrasOf: (plan: EmploymentPlan) => number = () => 0,
-): TailoredJob[] {
+export function composeJobs(plans: EmploymentPlan[], answer: CompositionAnswer['employments']): TailoredJob[] {
     const usedCases = new Set<string>()
     const usedGroups = new Set<string>()
     const take = (item: ProfileCase) => {
@@ -163,24 +155,28 @@ export function composeJobs(
         if (item.achievementGroup) usedGroups.add(item.achievementGroup)
         return true
     }
-    const rankedOf = (plan: EmploymentPlan) =>
-        new Map(
+    return plans.map(plan => {
+        const ranked = new Map(
             plan.ranked.map(entry => [
                 entry.item.id,
                 entry,
             ]),
         )
-    const jobs = plans.map(plan => {
-        const ranked = rankedOf(plan)
         const own = answer.find(entry => entry.employmentId === plan.employment.id)
+        const limit = plan.quota.target + plan.fill
         const bullets: TailoredBullet[] = []
         const add = (caseId: string, variants?: Variants) => {
             const entry = ranked.get(caseId)
-            if (!entry || bullets.length >= plan.quota.target || !take(entry.item)) return
+            if (!entry || bullets.length >= limit || !take(entry.item)) return
             bullets.push({
                 caseId,
                 score: entry.score,
                 ...bulletVariants(entry.item, variants),
+                ...(bullets.length >= plan.quota.target
+                    ? {
+                          extra: true,
+                      }
+                    : {}),
             })
         }
         if (own) for (const bullet of own.bullets) add(bullet.caseId.trim(), bullet)
@@ -188,7 +184,7 @@ export function composeJobs(
             ...plan.suggested,
             ...plan.ranked.map(entry => entry.item.id),
         ]) {
-            if (bullets.length >= plan.quota.target) break
+            if (bullets.length >= limit) break
             add(caseId)
         }
         return {
@@ -197,26 +193,6 @@ export function composeJobs(
             bullets,
         }
     })
-    // D-149: spare bullets once every employment has its chosen ones: the model's first, then the ranking.
-    plans.forEach((plan, index) => {
-        const job = jobs[index]
-        if (!job) return
-        const ranked = rankedOf(plan)
-        const limit = job.bullets.length + extrasOf(plan)
-        const addExtra = (caseId: string, variants?: Variants) => {
-            const entry = ranked.get(caseId)
-            if (!entry || job.bullets.length >= limit || !take(entry.item)) return
-            job.bullets.push({
-                caseId,
-                score: entry.score,
-                ...bulletVariants(entry.item, variants),
-                extra: true,
-            })
-        }
-        for (const bullet of extras) addExtra(bullet.caseId.trim(), bullet)
-        for (const entry of plan.ranked) addExtra(entry.item.id)
-    })
-    return jobs
 }
 
 /** A bullet's text for comparison: case, bold, hedges, punctuation and spacing aside. */
@@ -280,24 +256,23 @@ export function bulletChanges(jobs: TailoredJob[], cases: ProfileCase[], stack: 
     }
 }
 
-/** The summary paragraphs of every CV (D-161), at most the template's 2. */
-export const tailoredSummarySource = (profile: ProfileDocument) =>
-    profile.summary.filter(item => item.full || item.compact).slice(0, 2)
-
 /** Years of experience the summary may state, from `careerStartYear`. */
 const experienceYears = (profile: ProfileDocument, now: Date) =>
     profile.career.careerStartYear ? now.getUTCFullYear() - profile.career.careerStartYear : undefined
 
-/** The model's paragraph where it keeps the figures of the profile's summary, else the profile's own. */
+/** The model's paragraph where it keeps the figures of the base summary and the profile's, else the base one. */
 export function composeSummary(
     profile: ProfileDocument,
+    base: Pick<CvBase, 'summary'>,
     answer: CompositionAnswer['summary'],
     now = new Date(),
 ): TailoredSummary[] {
-    const source = tailoredSummarySource(profile)
     const years = experienceYears(profile, now)
     const allowed = new Set([
-        ...profile.summary.flatMap(item => [
+        ...[
+            ...profile.summary,
+            ...base.summary,
+        ].flatMap(item => [
             ...figures(item.full),
             ...figures(item.compact),
         ]),
@@ -308,7 +283,7 @@ export function composeSummary(
                   String(years - 1),
               ]),
     ])
-    return source.map(item => {
+    return base.summary.map(item => {
         const own = answer.find(entry => entry.id === item.id)
         const pick = (text: string | undefined, fallback: string) => {
             const clean = cleanText(text ?? '', SUMMARY_MAX)
@@ -324,9 +299,6 @@ export function composeSummary(
     })
 }
 
-/** The profile's skill rows a CV prints: every one (D-161), at most the template's 14. */
-export const cvSkillRows = (profile: ProfileDocument) => profile.skills.slice(0, 14)
-
 /** The keys of what the person has: skill rows (all of them) and the technologies of active cases. */
 export const profileKeysOf = (profile: ProfileDocument) =>
     profileSkillKeys(
@@ -334,42 +306,82 @@ export const profileKeysOf = (profile: ProfileDocument) =>
         profile.cases.filter(item => item.active).flatMap(item => item.technologies),
     )
 
+const ROWS_MAX = 14
+const LABEL_MAX = 60
+
 /**
- * The skill rows of this vacancy, by rule (skills.ts): no model reading, the
- * posting's spelling; the vacancy's phrases the profile lacks in a last row
- * of their own (D-150).
+ * The skill rows of this CV: the rows the model built by the person's rule
+ * (`cvRules.skillRows`), grounded by code: only what the person has or the
+ * vacancy names (`allowed`), printable English, each skill once; without a
+ * usable answer, the base CV's rows. Then every vacancy skill the rows miss
+ * goes in, in the posting's spelling (D-118, D-135, D-136), in the row of the
+ * item it spells, else the row its kind fits (`tailorSkills`).
  */
-export function composeSkills(
-    profile: ProfileDocument,
-    vacancySkills: VacancySkill[],
-    analysis: Pick<Analysis, 'requirements'>,
-): TailoredSkillRow[] {
-    const { inRows, domain } = splitDomain(vacancySkills, profileKeysOf(profile))
-    const rows = tailorSkills({
-        rows: cvSkillRows(profile),
+export function composeSkills(input: {
+    profile: ProfileDocument
+    base: Pick<CvBase, 'skillRows'>
+    answer: CompositionAnswer['skillRows']
+    vacancySkills: VacancySkill[]
+    analysis: Pick<Analysis, 'requirements'>
+    /** More keys a row may print: the vacancy's technologies a sibling of the person's stands for (D-164). */
+    extraKeys?: ReadonlySet<string>
+}): TailoredSkillRow[] {
+    const technologies = input.analysis.requirements.flatMap(requirement => requirement.technologies)
+    const allowed = new Set([
+        ...profileKeysOf(input.profile),
+        ...input.vacancySkills.map(skill => skillKey(skill.name)),
+        ...technologies.map(skillKey),
+        ...(input.extraKeys ?? []),
+    ])
+    const known = new Map(
+        input.base.skillRows.flatMap(row =>
+            row.items.map(item => [
+                skillKey(item.name),
+                item,
+            ]),
+        ),
+    )
+    const seen = new Set<string>()
+    const rows: CvBase['skillRows'] = input.answer
+        .map(row => ({
+            label: row.label.replace(/\s+/g, ' ').trim().slice(0, LABEL_MAX),
+            items: row.items
+                .map(name => name.replace(/\s+/g, ' ').trim().slice(0, 80))
+                .filter(name => {
+                    const keys = [
+                        name,
+                        ...skillParts(name),
+                    ]
+                        .map(skillKey)
+                        .filter(Boolean)
+                    if (!name || !isAscii(name) || !keys.length || !keys.every(key => allowed.has(key))) return false
+                    const key = skillKey(name)
+                    if (seen.has(key)) return false
+                    seen.add(key)
+                    return true
+                })
+                .map(name => ({
+                    name,
+                    aliases: known.get(skillKey(name))?.aliases ?? [],
+                    core: known.get(skillKey(name))?.core ?? false,
+                })),
+        }))
+        .filter(row => row.label && isAscii(row.label) && row.items.length)
+        .slice(0, ROWS_MAX)
+    return tailorSkills({
+        rows: rows.length ? rows : input.base.skillRows,
         model: [],
-        vacancySkills: inRows,
-        vacancyTechnologies: analysis.requirements.flatMap(requirement => requirement.technologies),
+        vacancySkills: input.vacancySkills,
+        vacancyTechnologies: technologies,
     })
-    if (!domain.length) return rows
-    return [
-        ...rows,
-        {
-            label: DOMAIN_LABEL[profile.settings.cvLocale] ?? 'Domain',
-            items: domain.map(name => ({
-                name,
-                // Never dropped by the fit: the row is already cut to two lines.
-                priority: DROPPABLE_BELOW,
-            })),
-        },
-    ]
 }
 
 /**
- * The order spare bullets are tried in (D-149): those of the first two
- * employments (the latest), in their order, then the others' by relevance.
+ * The order the fit drops the bullets written to fill the page: the other
+ * employments' by relevance (the lowest first), then the second and the first
+ * employment's, the last first.
  */
-export function extrasOrder(jobs: TailoredJob[]): string[] {
+export function fillDropOrder(jobs: TailoredJob[]): string[] {
     const extras = (job: TailoredJob | undefined) => job?.bullets.filter(bullet => bullet.extra) ?? []
     return [
         ...extras(jobs[0]),
@@ -378,5 +390,7 @@ export function extrasOrder(jobs: TailoredJob[]): string[] {
             .slice(2)
             .flatMap(extras)
             .sort((a, b) => b.score - a.score),
-    ].map(bullet => bullet.caseId)
+    ]
+        .map(bullet => bullet.caseId)
+        .reverse()
 }

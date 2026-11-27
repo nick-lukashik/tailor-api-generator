@@ -6,9 +6,12 @@ export const cvInputsSchema = z
         matchId: z.uuid(),
         /** The profile version the match was made from; the CV's own is `versions.profile`. */
         matchProfileVersion: z.int().nullable(),
-        /** A talent pool or an open application: the master CV, no model call. */
+        /** A talent pool or an open application: the base CV as is, no model call. */
         general: z.boolean(),
+        /** The base CV's title the model starts from; the CV's own is `title` of the version. */
         title: z.string(),
+        /** The person's rule: write cases beyond the targets to fill the last page (`cvRules.fillPages`). */
+        fillPages: z.boolean(),
         /** The role is about AI (D-115): the title and the emphasis. */
         aiRole: z.boolean(),
         /** Per employment: how many bullets and spares, the code's pick and every case offered to the model, ranked. */
@@ -16,8 +19,8 @@ export const cvInputsSchema = z
             z.object({
                 employmentId: z.string(),
                 target: z.int(),
-                /** Spare bullets written for it, printed only while the page has room (D-149). */
-                extras: z.int(),
+                /** Cases written beyond the target to fill the page; the fit drops them first. */
+                fill: z.int(),
                 min: z.int(),
                 suggested: z.array(z.string()),
                 offered: z.array(z.string()),
@@ -43,7 +46,7 @@ export const cvInputsSchema = z
     })
 export type CvInputs = z.output<typeof cvInputsSchema>
 
-/** What happened after the composition (D-149, D-153), stored with the CV version (`cvs.report`). */
+/** What happened after the composition (D-153) and in the fit, stored with the CV version (`cvs.report`). */
 export const cvReportSchema = z
     .object({
         check: z.object({
@@ -68,8 +71,9 @@ export const cvReportSchema = z
             .object({
                 builds: z.int(),
                 nearMiss: z.boolean(),
-                extrasOffered: z.int(),
-                extrasAdded: z.array(z.string()),
+                /** Bullets written to fill the page, and those the fit dropped to stay within the pages. */
+                fillOffered: z.int(),
+                fillDropped: z.array(z.string()),
                 /** Fill of the last page, 0 to 1. */
                 lastPageFill: z.number(),
             })

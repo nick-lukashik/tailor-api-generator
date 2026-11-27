@@ -45,7 +45,7 @@ export const cvSchema = z
         title: z.string().nullable(),
         /** What code decided before the model call; null until planned. */
         inputs: cvInputsSchema.nullable(),
-        /** The bullet check (D-153) and the fit (D-149); null until checked. */
+        /** The bullet check (D-153) and the fit; null until checked. */
         report: cvReportSchema.nullable(),
         pages: z.int().nullable(),
         file: z

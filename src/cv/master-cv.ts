@@ -1,6 +1,7 @@
 import type { ErrorDetail } from '../common/http/app-error.js'
 import type { ProfileDocument } from '../profile/profile.schemas.js'
 import { type CvDocument, cvDocumentSchema } from '../tex/cv-document.js'
+import { cvBase } from './base-cv.js'
 
 /*
  * The master CV: the profile as it is, without a vacancy and without a model
@@ -61,10 +62,6 @@ export function cvName(profile: ProfileDocument) {
     return name ? `${name.firstName} ${name.lastName}`.trim() : ''
 }
 
-/** The first target role's headline, else the profile's own. */
-export const cvHeadline = (profile: ProfileDocument) =>
-    profile.career.targetRoles[0]?.headline ?? profile.career.headline
-
 /** `https://github.com/example/` → `github.com/example`. */
 const linkText = (url: string) =>
     url
@@ -102,28 +99,62 @@ export function cvLinks(profile: ProfileDocument): CvDocument['links'] {
     ].slice(0, 8)
 }
 
-/** Employments a general CV prints, every one (D-161), by `order`, then by their place in the profile. */
-export const cvEmployments = (profile: ProfileDocument) =>
-    profile.employments
+/**
+ * Employments a general CV prints, every one (D-161): the base CV's in its
+ * order first, then by `order`, then by their place in the profile.
+ */
+export const cvEmployments = (profile: ProfileDocument) => {
+    const base = cvBase(profile).employments ?? []
+    const rank = (id: string) => {
+        const index = base.findIndex(item => item.employmentId === id)
+        return index < 0 ? Number.POSITIVE_INFINITY : index
+    }
+    return profile.employments
         .map((employment, index) => ({
             employment,
             index,
         }))
-        .sort((a, b) => a.employment.order - b.employment.order || a.index - b.index)
+        .sort(
+            (a, b) =>
+                rank(a.employment.id) - rank(b.employment.id)
+                || a.employment.order - b.employment.order
+                || a.index - b.index,
+        )
+}
 
 /** Bullets a job prints at most (the template's 20, fixed bullets first); jobs at most 10. */
 const JOB_BULLETS_MAX = 20
 const JOBS_MAX = 10
 
 /**
- * The employments of the master CV with the cases each prints: active, in the
- * profile's order, up to the general quota's target, one per achievement group.
+ * The employments of the master CV with the cases each prints: the base CV's
+ * cases in its order where the person picked them (D-162); else active, in
+ * the profile's order, up to the general quota's target, one per achievement
+ * group.
  */
 export function masterCases(profile: ProfileDocument) {
     const usedGroups = new Set<string>()
+    const base = cvBase(profile).employments
+    const cases = new Map(
+        profile.cases.map(item => [
+            item.id,
+            item,
+        ]),
+    )
     return cvEmployments(profile)
         .slice(0, JOBS_MAX)
         .map(({ employment, index }) => {
+            const room = Math.max(0, JOB_BULLETS_MAX - employment.fixedBullets.length)
+            const own = base?.find(item => item.employmentId === employment.id)
+            if (own)
+                return {
+                    employment,
+                    index,
+                    cases: own.caseIds
+                        .map(id => cases.get(id))
+                        .filter(item => item !== undefined && item.employmentId === employment.id)
+                        .slice(0, room) as ProfileDocument['cases'],
+                }
             const quota = employment.quota ? employment.quota.general.target : Number.POSITIVE_INFINITY
             const picked: ProfileDocument['cases'] = []
             for (const item of profile.cases) {
@@ -136,7 +167,7 @@ export function masterCases(profile: ProfileDocument) {
             return {
                 employment,
                 index,
-                cases: picked.slice(0, Math.max(0, JOB_BULLETS_MAX - employment.fixedBullets.length)),
+                cases: picked.slice(0, room),
             }
         })
 }
@@ -192,21 +223,20 @@ export function cvLocation({ city, country, timezone }: ProfileDocument['person'
 }
 
 /**
- * The master CV document for tailor-tex. Pure and deterministic; texts are
- * the profile's own, as written. Counts are cut to the template's limits;
+ * The master CV document for tailor-tex: the base CV the person built
+ * (D-162), its parts falling back to the profile. Pure and deterministic;
+ * texts are the person's own, as written. Counts are cut to the template's limits;
  * a missing or too long value is left for `masterCvIssues` to report.
  */
 export function buildMasterCv(profile: ProfileDocument): CvDocument {
-    const headline = cvHeadline(profile)
+    const base = cvBase(profile)
+    const headline = base.title
     return {
         ...cvFrame(profile),
         headline,
-        stack: profile.career.stackLine,
-        summary: profile.summary
-            .map(item => item.full || item.compact)
-            .filter(Boolean)
-            .slice(0, 2),
-        skills: profile.skills
+        stack: base.stackLine,
+        summary: base.summary.map(item => item.full).filter(Boolean),
+        skills: base.skillRows
             .map(row => ({
                 label: row.label,
                 items: row.items.map(item => item.name).slice(0, 40),

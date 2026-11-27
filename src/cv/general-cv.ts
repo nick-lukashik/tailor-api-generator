@@ -1,12 +1,13 @@
 import type { ProfileDocument } from '../profile/profile.schemas.js'
 import type { CvDocument } from '../tex/cv-document.js'
+import { cvBase } from './base-cv.js'
 import type { TailoredContent } from './compose.js'
 import { buildMasterCv, masterCases } from './master-cv.js'
 import { bulletId, type FitState } from './tailored-cv.js'
 
 /*
  * A general vacancy (a talent pool, an open application: `vacancyKind`
- * general) gets the master CV as is, the document of `buildMasterCv`. The fit
+ * general) gets the base CV as is (D-162), the document of `buildMasterCv`. The fit
  * may still shorten it to `settings.maxPages`: the compact summary, the
  * cases' own compact and minimal variants, then whole bullets within the
  * general quota's minimum. Its skill rows are kept whole.
@@ -19,18 +20,7 @@ const KEPT = 100
 export function generalContent(profile: ProfileDocument): TailoredContent {
     const document = buildMasterCv(profile)
     return {
-        summary: profile.summary
-            .filter(item => item.full || item.compact)
-            .slice(0, 2)
-            .map(item => {
-                const full = item.full || item.compact
-                const compact = item.compact || item.full
-                return {
-                    id: item.id,
-                    full,
-                    compact: compact.length > full.length ? full : compact,
-                }
-            }),
+        summary: cvBase(profile).summary,
         jobs: masterCases(profile).map(({ employment, cases }) => ({
             employment,
             minBullets: Math.min(employment.quota?.general.min ?? 0, cases.length),

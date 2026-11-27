@@ -1,13 +1,11 @@
 import { describe, expect, it } from 'vitest'
 import {
-    DOMAIN_MAX_CHARS,
     DROPPABLE_BELOW,
     matchingStack,
     missingSkills,
     normalizeVacancySkills,
     profileSkillKeys,
     skillKey,
-    splitDomain,
     tailorSkills,
     vacancySkillsOf,
 } from './skills.js'
@@ -574,7 +572,7 @@ describe('the vacancy skills by rule', () => {
     })
 })
 
-describe('alternatives and phrases (D-150, D-153)', () => {
+describe('alternatives (D-153)', () => {
     const skill = (name: string, oneOf: string | null, kind: 'technology' | 'keyword' = 'technology') => ({
         name,
         canonical: name,
@@ -601,53 +599,5 @@ describe('alternatives and phrases (D-150, D-153)', () => {
             'Postgres',
             'Kafka',
         ])
-    })
-
-    it('moves phrases the profile lacks to their own row, cut to two lines', () => {
-        const keys = profileSkillKeys(rows)
-        const { inRows, domain } = splitDomain(
-            [
-                {
-                    name: 'React',
-                    required: true,
-                    kind: 'technology',
-                },
-                {
-                    name: 'Redux',
-                    required: false,
-                    kind: 'keyword',
-                },
-                {
-                    name: 'Payments',
-                    required: false,
-                    kind: 'keyword',
-                },
-                {
-                    name: 'Distributed systems',
-                    required: true,
-                    kind: 'keyword',
-                },
-                ...Array.from(
-                    {
-                        length: 20,
-                    },
-                    (_, index) => ({
-                        name: `A long domain phrase number ${index}`,
-                        required: false,
-                        kind: 'keyword' as const,
-                    }),
-                ),
-            ],
-            keys,
-        )
-        expect(inRows.map(item => item.name)).toEqual([
-            'React',
-            'Redux',
-        ])
-        expect(domain.slice(0, 2)).toEqual([
-            'Distributed systems',
-            'Payments',
-        ])
-        expect(domain.join(', ').length).toBeLessThanOrEqual(DOMAIN_MAX_CHARS)
     })
 })

@@ -562,6 +562,51 @@ export const settingsSchema = z
         id: 'ProfileSettings',
     })
 
+// the base CV (D-162) and the CV rules (D-163)
+
+/** The CV the person built: the start of every tailored CV and the CV a general vacancy gets. Empty: not built yet. */
+export const baseCvSchema = z
+    .strictObject({
+        title: text(SHORT),
+        stackLine: text(LINE),
+        /** Plain text; paragraphs are separated by an empty line. */
+        summary: text(PARAGRAPH),
+        /** The employments in CV order, each with its cases in order. */
+        employments: list(
+            z.strictObject({
+                employmentId: slugSchema,
+                caseIds: list(slugSchema, 20),
+            }),
+            50,
+        ),
+        skillRows: list(
+            z.strictObject({
+                label: z.string().min(1).max(100),
+                items: list(z.string().min(1).max(100), 100),
+            }),
+            50,
+        ),
+    })
+    .meta({
+        id: 'ProfileBaseCv',
+    })
+
+/** How the person's CVs are made: their own rules, read by the CV prompt. */
+export const cvRulesSchema = z
+    .strictObject({
+        /** Free text the CV prompt includes as the person's rules. */
+        prompt: text(PARAGRAPH),
+        /** How the title is chosen. */
+        title: text(LINE),
+        /** How the skill rows are built. */
+        skillRows: text(LINE),
+        /** Fill the last page (true) or stop when the content ends. */
+        fillPages: z.boolean().default(false),
+    })
+    .meta({
+        id: 'ProfileCvRules',
+    })
+
 // the document
 
 /** The sections in the order of the document. */
@@ -579,6 +624,8 @@ export const profileSections = [
     'answers',
     'voice',
     'settings',
+    'baseCv',
+    'cvRules',
 ] as const
 export type ProfileSection = (typeof profileSections)[number]
 
@@ -693,6 +740,8 @@ const documentShape = z.strictObject({
     answers: answersSchema,
     voice: voiceSchema.prefault({}),
     settings: settingsSchema.prefault({}),
+    baseCv: baseCvSchema.prefault({}),
+    cvRules: cvRulesSchema.prefault({}),
 })
 
 export const profileDocumentSchema = documentShape

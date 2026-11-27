@@ -41,7 +41,7 @@ export function rowItems(row: TailoredContent['skills'][number], drops: number):
 /**
  * The tailored CV document for tailor-tex: the header, education and
  * languages as the master CV has them (`cvFrame`), the CV title (`title.ts`) as
- * the headline (Work Finder), the composed summary, jobs and skills as the
+ * the headline (Work Finder), the base CV's stack line, the composed summary, jobs and skills as the
  * fit state has them.
  */
 export function buildTailoredCv(
@@ -50,6 +50,8 @@ export function buildTailoredCv(
     state: FitState,
     meta: {
         headline: string
+        /** The stack line under the title: the base CV's. */
+        stack: string
         keywords: string[]
     },
 ): CvDocument {
@@ -63,7 +65,7 @@ export function buildTailoredCv(
     return {
         ...cvFrame(profile),
         headline: meta.headline,
-        stack: profile.career.stackLine.slice(0, 160),
+        stack: meta.stack.slice(0, 160),
         summary: content.summary.map(item => (state.summaryCompact ? item.compact : item.full)).filter(Boolean),
         skills: content.skills
             .map((row, index) => ({

@@ -13,8 +13,27 @@ import { TINY_PDF } from './stand-ins.js'
 
 const STRANGER = '019a5f00-0000-7000-8000-00000000b002'
 
-/** What the model writes for the CV of the fixture vacancy: the case c2 rewritten, the summary adapted. */
-const composition = () => ({
+/** The title the stand-in model takes from the person's title rule: `Title the CV "<title>"`. */
+const titleByRule = (system: string) =>
+    system.split('How the title is chosen:\n')[1]?.match(/Title the CV "([^"]+)"/)?.[1] ?? 'Senior Backend Engineer'
+
+/** What the model writes for the CV of the fixture vacancy: the title, the rows, the case c2 rewritten, the summary. */
+const composition = (system = '') => ({
+    title: titleByRule(system),
+    skillRows: [
+        {
+            label: 'Frontend',
+            items: [
+                'React',
+            ],
+        },
+        {
+            label: 'AI and LLM',
+            items: [
+                'RAG',
+            ],
+        },
+    ],
     summary: [
         {
             id: 'profile',
@@ -35,7 +54,6 @@ const composition = () => ({
             ],
         },
     ],
-    extras: [],
 })
 
 /** The bullet check: every bullet supported unless `flag` names it (with a rewrite unless `noRewrite`). */
@@ -76,7 +94,10 @@ const answers =
             content: string
         }[]
     }) => ({
-        output: request.metadata?.purpose === 'cv-check' ? check(request.messages[1]?.content ?? '') : composition(),
+        output:
+            request.metadata?.purpose === 'cv-check'
+                ? check(request.messages[1]?.content ?? '')
+                : composition(request.messages[0]?.content ?? ''),
     })
 
 describe('tailored CVs', () => {
@@ -101,6 +122,8 @@ describe('tailored CVs', () => {
         document: Vacancy = vacancy(),
         options: {
             extraCases?: number
+            profile?: (profile: ReturnType<typeof aiProfile>) => void
+            profileVersion?: number
         } = {},
     ) => {
         const vacancyId = uuidv7()
@@ -109,8 +132,9 @@ describe('tailored CVs', () => {
         t.catalog.put(`/vacancies/${vacancyId}`, card(vacancyId, 3, document))
         const profile = aiProfile()
         for (let i = 0; i < (options.extraCases ?? 0); i++) profile.cases.push(exampleCase(`x${i}`, 'acme'))
+        options.profile?.(profile)
         t.profile.put(`/profiles/${OWNER}`, {
-            version: 7,
+            version: options.profileVersion ?? 7,
             document: profile,
         })
         await t.db.insert(matchRuns).values({
@@ -210,7 +234,7 @@ describe('tailored CVs', () => {
             'signal',
         ])
 
-        // Two model calls: the bullets and the summary (the person's own instructions last, no title or skills asked), then the check.
+        // Two model calls: the title, rows, bullets and summary (the person's own instructions last), then the check.
         expect(t.llm.requests.map(request => request.metadata?.purpose)).toEqual([
             'cv-compose',
             'cv-check',
@@ -222,10 +246,13 @@ describe('tailored CVs', () => {
         })
         expect(call?.messages[0]?.content).toContain('Prefer measurable results.')
         expect(Object.keys(call?.response_format.json_schema.schema.properties ?? {})).toEqual([
+            'title',
+            'skillRows',
             'summary',
             'employments',
-            'extras',
         ])
+        expect(cv.inputs.fillPages).toBe(false)
+        expect(cv.report.fit.fillOffered).toBe(0)
         expect(cv.report.check).toMatchObject({
             rounds: 1,
             flagged: [],
@@ -263,14 +290,11 @@ describe('tailored CVs', () => {
                 'Distributed systems',
             ]),
         )
-        expect(document.skills.map(row => row.label)).toContain('AI and LLM')
-        // A phrase of the vacancy the profile lacks goes to a last row of its own (D-150).
-        expect(document.skills.at(-1)).toEqual({
-            label: 'Domain',
-            items: [
-                'Distributed systems',
-            ],
-        })
+        // The model's rows, the vacancy's skills added; no Domain row of code's own (D-163).
+        expect(document.skills.map(row => row.label)).toEqual([
+            'Frontend',
+            'AI and LLM',
+        ])
 
         // The file: in storage, downloadable by the person, public under its name.
         const file = await person.get(`/api/v1/cvs/${cv.id}/file`)
@@ -456,12 +480,15 @@ describe('tailored CVs', () => {
         expect(rendered().find(bullet => bullet.id === 'c2')?.text).not.toContain('careful migrations')
     })
 
-    it('fills the pages with spare bullets while there is room (D-149)', async () => {
+    it('writes cases to fill the last page only when the person asks for it (cvRules.fillPages)', async () => {
         t.llm.answer(answers())
         const { vacancyId, applicationId } = await given(vacancy(), {
             extraCases: 6,
+            profile: profile => {
+                profile.cvRules.fillPages = true
+            },
         })
-        // A half-empty second page: room for every spare bullet.
+        // A half-empty second page: room for every bullet written to fill it.
         t.tex.answer(() => ({
             status: 200,
             pages: 2,
@@ -476,9 +503,50 @@ describe('tailored CVs', () => {
             ).body.id,
         )
         expect(cv.status).toBe('ready')
-        expect(cv.report.fit.extrasOffered).toBeGreaterThan(0)
-        expect(cv.report.fit.extrasAdded).toHaveLength(cv.report.fit.extrasOffered)
-        expect(cv.inputs.employments[0].extras).toBeGreaterThan(0)
+        expect(cv.inputs.fillPages).toBe(true)
+        expect(cv.inputs.employments[0].fill).toBeGreaterThan(0)
+        expect(cv.report.fit.fillOffered).toBeGreaterThan(0)
+        expect(cv.report.fit.fillDropped).toEqual([])
+    })
+
+    it("takes the title by the person's rule: a new rule in the profile, a new title, no code change (D-163)", async () => {
+        t.llm.answer(answers())
+        const rule = (title: string) => (profile: ReturnType<typeof aiProfile>) => {
+            profile.cvRules.title = `Title the CV "${title}".`
+        }
+        const first = await given(vacancy(), {
+            profile: rule('Staff Platform Engineer'),
+        })
+        const person = await t.as()
+        const before = await finished(
+            (
+                await person.post('/api/v1/cvs').send({
+                    applicationId: first.applicationId,
+                    vacancyId: first.vacancyId,
+                })
+            ).body.id,
+        )
+        expect(before.title).toBe('Staff Platform Engineer')
+        expect(before.file.name).toBe('Alex-Example-Staff-Platform-Engineer-CV.pdf')
+        expect(t.llm.requests[0]?.messages[0]?.content).toContain(
+            'How the title is chosen:\nTitle the CV "Staff Platform Engineer".',
+        )
+
+        // The person edits the rule (a new profile version); the next CV follows it.
+        const second = await given(vacancy(), {
+            profile: rule('Principal Payments Engineer'),
+            profileVersion: 8,
+        })
+        const after = await finished(
+            (
+                await person.post('/api/v1/cvs').send({
+                    applicationId: second.applicationId,
+                    vacancyId: second.vacancyId,
+                })
+            ).body.id,
+        )
+        expect(after.title).toBe('Principal Payments Engineer')
+        expect(after.versions.profile).toBe(8)
     })
 
     it('makes the master CV of a general vacancy without a model call', async () => {
