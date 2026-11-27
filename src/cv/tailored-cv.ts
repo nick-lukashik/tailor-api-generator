@@ -1,4 +1,4 @@
-import type { ProfileDocument } from '../profile/profile.schemas.js'
+import type { ProfileDocument } from '../contracts/upstream.js'
 import type { CvDocument } from '../tex/cv-document.js'
 import type { TailoredContent, VariantName } from './compose.js'
 import { BULLET_ID_MAX, cvDates, cvFrame } from './master-cv.js'

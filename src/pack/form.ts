@@ -1,5 +1,4 @@
-import type { ProfileDocument } from '../profile/profile.schemas.js'
-import type { ApplyField, ApplyForm } from '../vacancy/apply-form.js'
+import type { ApplyField, ApplyForm, ProfileDocument } from '../contracts/upstream.js'
 import type { AnswerSource, PackFormAnswer, PackLanguage } from './pack-format.js'
 
 /*

@@ -1,5 +1,4 @@
-import type { ProfileDocument } from '../profile/profile.schemas.js'
-import type { Vacancy } from '../vacancy/vacancy-format.js'
+import type { ProfileDocument, Vacancy } from '../contracts/upstream.js'
 import type { Analysis, EmploymentPlan } from './analysis.js'
 import type { CvBase } from './base-cv.js'
 import { isAscii, matchingStack } from './skills.js'

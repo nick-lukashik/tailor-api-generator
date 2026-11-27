@@ -1,5 +1,5 @@
 import type { IncomingMessage, ServerResponse } from 'node:http'
-import { StandardSchemaValidationPipe, VersioningType } from '@nestjs/common'
+import { type INestApplication, StandardSchemaValidationPipe, VersioningType } from '@nestjs/common'
 import type { ConfigType } from '@nestjs/config'
 import { Reflector } from '@nestjs/core'
 import type { NestExpressApplication } from '@nestjs/platform-express'
@@ -70,6 +70,19 @@ export function configureApp(app: NestExpressApplication) {
     })
     // 10 s for every route but those with their own @RequestBudget (the master CV PDF).
     app.useGlobalInterceptors(new RouteBudgetInterceptor(app.get(Reflector), REQUEST_TIMEOUT_MS, () => timeouts.inc()))
+    configureRoutes(app)
+
+    setupOpenApi(app, {
+        title: config.service,
+        version: config.version,
+        ui: !config.production,
+    })
+    app.enableShutdownHooks()
+    return app
+}
+
+/** `/api/v1/...` for every route but the probes: what the app serves and what its OpenAPI document says. */
+export function configureRoutes(app: INestApplication) {
     app.setGlobalPrefix('api', {
         exclude: [
             'health/live',
@@ -80,12 +93,4 @@ export function configureApp(app: NestExpressApplication) {
         type: VersioningType.URI,
         defaultVersion: '1',
     })
-
-    setupOpenApi(app, {
-        title: config.service,
-        version: config.version,
-        ui: !config.production,
-    })
-    app.enableShutdownHooks()
-    return app
 }

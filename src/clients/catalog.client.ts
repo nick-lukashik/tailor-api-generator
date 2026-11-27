@@ -2,24 +2,47 @@ import { Inject, Injectable } from '@nestjs/common'
 import type { ConfigType } from '@nestjs/config'
 import { z } from 'zod'
 import { catalogConfig } from '../config/config.js'
-import { applyFormSchema } from '../vacancy/apply-form.js'
-import { vacancySchema } from '../vacancy/vacancy-format.js'
+import type { VacancyCard } from '../contracts/upstream.js'
 import { internalGet, ping, UpstreamError } from './internal-client.js'
 
-/** What matching needs of `GET /api/v1/internal/vacancies/:id`: the version and the document. */
-const cardSchema = z.object({
+/**
+ * The fields of `GET /api/v1/internal/vacancies/:id` this service's own logic
+ * relies on, checked at run time; the rest is typed by tailor-api-catalog's
+ * contract (`contracts/catalog.openapi.json`, its document is the parser's
+ * `Vacancy`).
+ */
+const cardFieldsSchema = z.looseObject({
     vacancy: z.looseObject({
         id: z.uuid(),
         version: z.number().int(),
-        state: z.string(),
-        title: z.string().nullable(),
-        company: z.string().nullable(),
     }),
-    document: vacancySchema,
-    /** The vacancy's apply form, when the board shows one. */
-    applyForm: applyFormSchema.nullable().optional(),
+    document: z.looseObject({
+        formatVersion: z.number().int(),
+        promptVersion: z.number().int(),
+        kind: z.string(),
+        requirementItems: z.array(
+            z.looseObject({
+                id: z.string(),
+                technologies: z.array(z.string()),
+                families: z.array(z.looseObject({})),
+            }),
+        ),
+        skills: z.array(
+            z.looseObject({
+                name: z.string(),
+                canonical: z.string(),
+                kind: z.string(),
+            }),
+        ),
+    }),
+    applyForm: z
+        .looseObject({
+            fields: z.array(z.looseObject({})),
+        })
+        .nullable(),
 })
-export type CatalogCard = z.output<typeof cardSchema>
+
+export type CatalogCard = VacancyCard
 
 /** Vacancies are owned by tailor-api-catalog and asked from it with its service token. */
 @Injectable()
@@ -28,9 +51,8 @@ export class CatalogClient {
 
     async card(vacancyId: string, signal?: AbortSignal): Promise<CatalogCard> {
         const body = await internalGet('catalog', this.config, `/vacancies/${encodeURIComponent(vacancyId)}`, signal)
-        const card = cardSchema.safeParse(body)
-        if (!card.success) throw new UpstreamError('catalog_bad_response', false)
-        return card.data
+        if (!cardFieldsSchema.safeParse(body).success) throw new UpstreamError('catalog_bad_response', false)
+        return body as CatalogCard
     }
 
     ping(): Promise<void> {

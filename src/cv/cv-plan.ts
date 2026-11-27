@@ -1,7 +1,6 @@
-import type { ProfileDocument } from '../profile/profile.schemas.js'
+import type { ProfileDocument, Vacancy } from '../contracts/upstream.js'
 import type { CvDocument } from '../tex/cv-document.js'
 import { FamilyIndex, type SkillFamily, vacancyFamilyTechnologies } from '../vacancy/families.js'
-import type { Vacancy } from '../vacancy/vacancy-format.js'
 import { type Analysis, analysisFromMatch, type EmploymentPlan, type MatchSource, planEmployments } from './analysis.js'
 import { type CvBase, cvBase } from './base-cv.js'
 import {

@@ -50,6 +50,8 @@ ENV NODE_ENV=production \
     METRICS_PORT=9464
 COPY package.json ./
 COPY drizzle ./drizzle
+# The upstreams' OpenAPI snapshots: an enum this service's contract repeats.
+COPY contracts ./contracts
 # IBM Plex Sans (OFL) for the cover letter PDF.
 COPY assets ./assets
 COPY --from=prod-deps /app/node_modules ./node_modules

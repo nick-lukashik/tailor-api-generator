@@ -206,7 +206,7 @@ export class PackJob implements OnModuleInit, OnApplicationBootstrap {
 
     private async make(row: PackRow, signal: AbortSignal) {
         const card = await this.catalog.card(row.vacancyId, signal)
-        const profile = await this.profiles.document(row.userId, signal)
+        const profile = await this.profiles.cvInput(row.userId, signal)
         const [match] = await this.matches.list(
             row.userId,
             {

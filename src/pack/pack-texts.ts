@@ -1,4 +1,4 @@
-import type { ProfileDocument } from '../profile/profile.schemas.js'
+import type { ProfileDocument } from '../contracts/upstream.js'
 import { LINKEDIN_MAX, NAME_SLOT, SIGNATURE_SLOT, TELEGRAM_MAX } from './pack.prompt.js'
 import {
     CV_LINK,

@@ -3,9 +3,10 @@ import { join } from 'node:path'
 import { sql } from 'drizzle-orm'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { uuidv7 } from '../src/common/ids.js'
+import type { Vacancy } from '../src/contracts/upstream.js'
 import { cvFailedV1, cvReadyV1 } from '../src/cv/cv.events.js'
 import { matchRuns } from '../src/db/schema.js'
-import type { Vacancy } from '../src/vacancy/vacancy-format.js'
+import { cvInput } from './fixtures/cv-input.js'
 import { aiProfile, exampleCase } from './fixtures/cv-profile.js'
 import { card, vacancy } from './fixtures/match.js'
 import { eventually, OWNER, startApp, type TestApp } from './harness.js'
@@ -140,10 +141,7 @@ describe('tailored CVs', () => {
         const profile = aiProfile()
         for (let i = 0; i < (options.extraCases ?? 0); i++) profile.cases.push(exampleCase(`x${i}`, 'acme'))
         options.profile?.(profile)
-        t.profile.put(`/profiles/${OWNER}`, {
-            version: options.profileVersion ?? 7,
-            document: profile,
-        })
+        t.profile.put(`/profiles/${OWNER}/cv-input`, cvInput(profile, options.profileVersion ?? 7))
         await t.db.insert(matchRuns).values({
             id: matchId,
             userId: OWNER,

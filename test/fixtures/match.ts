@@ -1,4 +1,4 @@
-import type { Vacancy } from '../../src/vacancy/vacancy-format.js'
+import type { Vacancy } from '../../src/contracts/upstream.js'
 
 /** An invented vacancy in the single format. */
 export const vacancy = (overrides: Partial<Vacancy> = {}): Vacancy => ({
@@ -110,6 +110,7 @@ export const card = (id: string, version = 1, document: Vacancy = vacancy()) => 
         company: document.company,
     },
     document,
+    applyForm: null,
 })
 
 /** An invented profile document with the parts matching reads. */
@@ -203,33 +204,6 @@ export const profileDocument = () => ({
         ],
         email: 'ada@example.com',
     },
-})
-
-/** The base CV of that profile. */
-export const baseCv = (version: number) => ({
-    version,
-    employments: [
-        {
-            id: 'acme',
-            company: 'Acme Freight',
-            title: 'Senior Backend Engineer',
-            caseIds: [
-                'A1',
-            ],
-        },
-    ],
-    caseIds: [
-        'A1',
-    ],
-    skillRows: [
-        {
-            label: 'Backend',
-            items: [
-                'TypeScript',
-                'PostgreSQL',
-            ],
-        },
-    ],
 })
 
 /** A model answer for that vacancy and profile. */

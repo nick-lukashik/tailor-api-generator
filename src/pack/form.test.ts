@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { aiProfile } from '../../test/fixtures/cv-profile.js'
-import type { ApplyField } from '../vacancy/apply-form.js'
+import type { ApplyField } from '../contracts/upstream.js'
 import { cleanAnswer, formAnswers, handleOf, planForm, standardAnswer } from './form.js'
 
 const field = (key: string, label: string, extra: Partial<ApplyField> = {}): ApplyField => ({

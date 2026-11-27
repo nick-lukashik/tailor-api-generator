@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { HealthRegistry } from '../src/common/health/health.registry.js'
 import { Metrics } from '../src/common/metrics/metrics.js'
@@ -47,6 +48,12 @@ describe('health, OpenAPI, metrics', () => {
     it('serves the OpenAPI document generated from the Zod schemas', async () => {
         const res = await t.http().get('/openapi.json')
         expect(res.status).toBe(200)
+        // The committed openapi.json is the same document, but for the version of the build.
+        const committed = JSON.parse(readFileSync(new URL('../openapi.json', import.meta.url), 'utf8'))
+        expect({
+            ...res.body,
+            info: committed.info,
+        }).toEqual(committed)
         expect(res.body.info.title).toBe('tailor-api-generator')
         expect(Object.keys(res.body.paths).sort()).toEqual([
             '/api/v1/cv',

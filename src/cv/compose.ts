@@ -1,4 +1,4 @@
-import type { ProfileDocument } from '../profile/profile.schemas.js'
+import type { ProfileDocument } from '../contracts/upstream.js'
 import type { Analysis, EmploymentPlan } from './analysis.js'
 import type { CvBase, CvSummaryParagraph } from './base-cv.js'
 import type { CompositionAnswer } from './cv-generation.schemas.js'

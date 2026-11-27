@@ -16,11 +16,11 @@ import { PG_BOSS } from '../common/jobs/jobs.module.js'
 import { enqueueEvent } from '../common/messaging/outbox.js'
 import { OutboxRelay } from '../common/messaging/outbox-relay.js'
 import { Metrics } from '../common/metrics/metrics.js'
+import type { ProfileDocument } from '../contracts/upstream.js'
 import type { CvRow, Db, Tx } from '../db/types.js'
 import { LlmGatewayClient, type StructuredCall } from '../llm/llm-gateway.client.js'
 import { type Completion, classifyJobError, LlmCallError, readCompletion } from '../llm/llm-gateway.js'
 import { MatchesRepository } from '../match/matches.repository.js'
-import type { ProfileDocument } from '../profile/profile.schemas.js'
 import { FileStorage, StorageError } from '../storage/file-storage.js'
 import type { CvDocument, CvMeasurement } from '../tex/cv-document.js'
 import { TailorTexClient } from '../tex/tailor-tex.client.js'
@@ -234,7 +234,7 @@ export class CvJob implements OnModuleInit, OnApplicationBootstrap {
         const match = await this.matches.get(row.userId, row.matchId)
         if (!match?.result || match.status !== 'succeeded') throw new CvStepError('match_not_ready', false)
         const card = await this.catalog.card(row.vacancyId, signal)
-        const profile = await this.profiles.document(row.userId, signal)
+        const profile = await this.profiles.cvInput(row.userId, signal)
         const families = await this.parser.families(signal)
         const plan = planCv({
             profile: profile.document,

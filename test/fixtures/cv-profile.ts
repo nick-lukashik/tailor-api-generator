@@ -1,4 +1,5 @@
-import { type ProfileDocument, profileDocumentSchema } from '../../src/profile/profile.schemas.js'
+import type { ProfileDocument } from '../../src/contracts/upstream.js'
+import { cvInput } from './cv-input.js'
 import { exampleProfile } from './profile.js'
 
 /** A case of the example profile's shape: `id` at `employmentId`, its texts derived from `title`. */
@@ -47,10 +48,10 @@ export const exampleCase = (
  * at Acme, an AI-only skill row and summary paragraph: the parts D-115 decides on.
  */
 export function aiProfile(): ProfileDocument {
-    const base = profileDocumentSchema.parse(exampleProfile())
+    const base = cvInput(exampleProfile())
     const acme = base.employments[0]
     if (!acme) throw new Error('no employment')
-    return profileDocumentSchema.parse({
+    return cvInput({
         ...base,
         employments: [
             {

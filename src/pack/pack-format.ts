@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { applyFieldTypes } from '../vacancy/apply-form.js'
+import { applyFieldTypes } from '../contracts/upstream.js'
 
 /*
  * The pack of an application (step 1.5): the answers to the vacancy's apply

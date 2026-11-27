@@ -1,4 +1,4 @@
-import { caseCategories, type ProfileDocument } from '../profile/profile.schemas.js'
+import type { ProfileDocument } from '../contracts/upstream.js'
 import type { RequirementImportance, VacancyKind } from './cv-generation.schemas.js'
 import { matchingStack } from './skills.js'
 
@@ -10,8 +10,9 @@ import { matchingStack } from './skills.js'
  * print and their ranking. Every employment is in every CV (D-161).
  */
 
-export type CaseCategory = (typeof caseCategories)[number]
 type ProfileCase = ProfileDocument['cases'][number]
+/** The 12 categories a case is rated on (the profile's) and a requirement is about (the parser's). */
+export type CaseCategory = keyof ProfileCase['categoryRatings']
 type Employment = ProfileDocument['employments'][number]
 
 export type Requirement = {
@@ -113,6 +114,9 @@ const PRIORITIES: Record<RoleProfile, Record<CaseCategory, number>> = {
         AI: 20,
     },
 }
+
+/** The categories this service scores, in the order of its tables. */
+export const caseCategories = Object.keys(PRIORITIES.backend) as CaseCategory[]
 
 export const IMPORTANCE: Record<RequirementImportance, number> = {
     must: 3,
