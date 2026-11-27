@@ -323,15 +323,27 @@ export function composeSkills(input: {
     answer: CompositionAnswer['skillRows']
     vacancySkills: VacancySkill[]
     analysis: Pick<Analysis, 'requirements'>
-    /** More keys a row may print: the vacancy's technologies a sibling of the person's stands for (D-164). */
-    extraKeys?: ReadonlySet<string>
+    /** D-164: the person's technologies the rows print as the vacancy's of the same family. */
+    substitutions?: {
+        from: string
+        to: string
+    }[]
 }): TailoredSkillRow[] {
+    const swap = new Map(
+        (input.substitutions ?? []).map(item => [
+            skillKey(item.from),
+            item.to,
+        ]),
+    )
+    const swapped = (name: string) => swap.get(skillKey(name)) ?? name
     const technologies = input.analysis.requirements.flatMap(requirement => requirement.technologies)
     const allowed = new Set([
         ...profileKeysOf(input.profile),
         ...input.vacancySkills.map(skill => skillKey(skill.name)),
         ...technologies.map(skillKey),
-        ...(input.extraKeys ?? []),
+        ...[
+            ...swap.values(),
+        ].map(skillKey),
     ])
     const known = new Map(
         input.base.skillRows.flatMap(row =>
@@ -346,7 +358,7 @@ export function composeSkills(input: {
         .map(row => ({
             label: row.label.replace(/\s+/g, ' ').trim().slice(0, LABEL_MAX),
             items: row.items
-                .map(name => name.replace(/\s+/g, ' ').trim().slice(0, 80))
+                .map(name => swapped(name.replace(/\s+/g, ' ').trim().slice(0, 80)))
                 .filter(name => {
                     const keys = [
                         name,
@@ -368,8 +380,25 @@ export function composeSkills(input: {
         }))
         .filter(row => row.label && isAscii(row.label) && row.items.length)
         .slice(0, ROWS_MAX)
+    const fallback = input.base.skillRows.map(row => {
+        const names = new Set<string>()
+        return {
+            ...row,
+            items: row.items
+                .map(item => ({
+                    ...item,
+                    name: swapped(item.name),
+                }))
+                .filter(item => {
+                    const key = skillKey(item.name)
+                    if (names.has(key)) return false
+                    names.add(key)
+                    return true
+                }),
+        }
+    })
     return tailorSkills({
-        rows: rows.length ? rows : input.base.skillRows,
+        rows: rows.length ? rows : fallback,
         model: [],
         vacancySkills: input.vacancySkills,
         vacancyTechnologies: technologies,

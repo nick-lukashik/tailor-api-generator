@@ -4,7 +4,7 @@ import { z } from 'zod'
  * The match of one profile version and one vacancy version: what the model
  * says (`modelMatchSchema`) and what code makes of it (`matchResultSchema`).
  */
-export const MATCH_FORMAT_VERSION = 4
+export const MATCH_FORMAT_VERSION = 5
 
 /*
  * Version 2: a must requirement that is only partly shown counts as covered by
@@ -15,6 +15,8 @@ export const MATCH_FORMAT_VERSION = 4
  * is covered when a printed case closes it or the base CV names every
  * technology it asks for, and a `check` flag never stops group A.
  * Version 4 (D-161): one base CV for every vacancy, no AI-only parts.
+ * Version 5 (D-164): a technology of the same family stands for the asked one in skills, in the base CV and for a
+ * requirement the model left missing (then partial, with the cases that show it).
  */
 
 export const coverages = [

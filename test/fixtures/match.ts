@@ -2,7 +2,7 @@ import type { Vacancy } from '../../src/vacancy/vacancy-format.js'
 
 /** An invented vacancy in the single format. */
 export const vacancy = (overrides: Partial<Vacancy> = {}): Vacancy => ({
-    formatVersion: 3,
+    formatVersion: 4,
     promptVersion: 4,
     kind: 'specific',
     kindReason: 'One role with concrete requirements.',
@@ -36,6 +36,7 @@ export const vacancy = (overrides: Partial<Vacancy> = {}): Vacancy => ({
                 'PostgreSQL',
             ],
             quote: 'Build the order API in Node.js and Postgres',
+            families: [],
         },
         {
             id: 'R2',
@@ -48,6 +49,7 @@ export const vacancy = (overrides: Partial<Vacancy> = {}): Vacancy => ({
                 'TypeScript',
             ],
             quote: '5+ years of TypeScript in production',
+            families: [],
         },
     ],
     skills: [
@@ -57,6 +59,7 @@ export const vacancy = (overrides: Partial<Vacancy> = {}): Vacancy => ({
             required: true,
             kind: 'technology',
             oneOf: null,
+            family: null,
         },
         {
             name: 'Postgres',
@@ -64,6 +67,7 @@ export const vacancy = (overrides: Partial<Vacancy> = {}): Vacancy => ({
             required: true,
             kind: 'technology',
             oneOf: null,
+            family: null,
         },
         {
             name: 'Distributed systems',
@@ -71,6 +75,7 @@ export const vacancy = (overrides: Partial<Vacancy> = {}): Vacancy => ({
             required: false,
             kind: 'keyword',
             oneOf: null,
+            family: null,
         },
     ],
     requirements: [

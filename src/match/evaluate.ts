@@ -1,4 +1,5 @@
 import type { BaseCv, ProfileDocument } from '../clients/profile.client.js'
+import { FamilyIndex } from '../vacancy/families.js'
 import type { Vacancy } from '../vacancy/vacancy-format.js'
 import {
     type Coverage,
@@ -140,6 +141,8 @@ export type MatchInput = {
     profile: ProfileDocument
     /** The base CV: the same for every vacancy (D-161). */
     baseCv: BaseCv
+    /** The families of technologies (D-164), keyed by `techKey`; none: only exact technologies count. */
+    families?: FamilyIndex
 }
 
 /**
@@ -148,7 +151,8 @@ export type MatchInput = {
  * then what code decides by itself: the score and fit, missing skills, the
  * base CV, red flags of the facts, and the group by the owner's rules.
  */
-export function evaluate({ answer, vacancy, profile, baseCv }: MatchInput): MatchResult {
+export function evaluate({ answer, vacancy, profile, baseCv, families }: MatchInput): MatchResult {
+    const index = families ?? FamilyIndex.empty(techKey)
     const corrections: string[] = []
     const caseIds = new Set(profile.cases.filter(item => item.active).map(item => item.id))
     const printed = new Set(baseCv.caseIds)
@@ -162,6 +166,23 @@ export function evaluate({ answer, vacancy, profile, baseCv }: MatchInput): Matc
     const unanswered = vacancy.requirementItems.filter(item => !answers.has(item.id)).map(item => item.id)
     if (unanswered.length) throw new MatchIncomplete(unanswered)
 
+    // D-164: a technology of the same family as the one asked for stands for it.
+    const familyOfTechnology = (item: Vacancy['requirementItems'][number], name: string) =>
+        item.families?.find(entry => entry.technology === name)?.family ?? index.familyOf(name)
+    const activeCases = profile.cases.filter(item => item.active)
+    const casesFor = (item: Vacancy['requirementItems'][number]) => {
+        if (!item.technologies.length) return []
+        const showing = item.technologies.map(name =>
+            activeCases.filter(entry => {
+                const keys = new Set(entry.technologies.flatMap(keysOf))
+                return keysOf(name).some(key => keys.has(key)) || index.covers(familyOfTechnology(item, name), keys)
+            }),
+        )
+        if (showing.some(list => !list.length)) return []
+        return [
+            ...new Set(showing.flat().map(entry => entry.id)),
+        ]
+    }
     const requirements = vacancy.requirementItems.map(item => {
         const given = answers.get(item.id) as ModelMatch['requirements'][number]
         const unknown = given.caseIds.filter(id => !caseIds.has(id))
@@ -175,6 +196,12 @@ export function evaluate({ answer, vacancy, profile, baseCv }: MatchInput): Matc
             corrections.push(`${item.id}: closed without a case, counted as partial`)
         }
         if (coverage === 'missing') ids = []
+        const siblings = coverage === 'missing' ? casesFor(item) : []
+        if (siblings.length) {
+            coverage = 'partial'
+            ids = siblings
+            corrections.push(`${item.id}: missing, but cases show its technologies or one of the same family: partial`)
+        }
         return {
             id: item.id,
             text: item.text,
@@ -219,7 +246,9 @@ export function evaluate({ answer, vacancy, profile, baseCv }: MatchInput): Matc
     // are one group, and any one of them is enough.
     const technologies = vacancy.skills.filter(skill => skill.kind === 'technology')
     const has = (keys: Set<string>, skill: (typeof technologies)[number]) =>
-        keys.has(techKey(skill.canonical)) || keys.has(techKey(skill.name))
+        keys.has(techKey(skill.canonical))
+        || keys.has(techKey(skill.name))
+        || index.covers(skill.family ?? index.familyOf(skill.canonical) ?? index.familyOf(skill.name), keys)
     const groupsOf = (required: boolean) => {
         const byLabel = new Map<string, typeof technologies>()
         for (const skill of technologies.filter(item => item.required === required)) {
@@ -259,14 +288,23 @@ export function evaluate({ answer, vacancy, profile, baseCv }: MatchInput): Matc
             item.technologies,
         ]),
     )
+    const items = new Map(
+        vacancy.requirementItems.map(item => [
+            item.id,
+            item,
+        ]),
+    )
     const namedInBase = (id: string) => {
         const named = technologiesOf.get(id) ?? []
-        if (named.length === 0) return false
+        const item = items.get(id)
+        if (named.length === 0 || !item) return false
         const groups = new Map<string, boolean>()
         for (const name of named) {
             const label = groupOfTechnology.get(techKey(name))
             const key = label ? `group:${label}` : `name:${techKey(name)}`
-            const found = keysOf(name).some(item => baseKeys.has(item))
+            const found =
+                keysOf(name).some(entry => baseKeys.has(entry))
+                || index.covers(familyOfTechnology(item, name), baseKeys)
             groups.set(key, (groups.get(key) ?? false) || found)
         }
         return [

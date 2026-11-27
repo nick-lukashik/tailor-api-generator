@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { BaseCv, ProfileDocument } from '../clients/profile.client.js'
+import { FamilyIndex } from '../vacancy/families.js'
 import type { Vacancy } from '../vacancy/vacancy-format.js'
 import { evaluate, MatchIncomplete, techKey } from './evaluate.js'
 import type { ModelMatch } from './match-format.js'
@@ -25,6 +26,7 @@ const vacancy = (overrides: Partial<Vacancy> = {}): Vacancy =>
                     'Node.js',
                 ],
                 quote: '5+ years of Node.js',
+                families: [],
             },
             {
                 id: 'R2',
@@ -37,6 +39,7 @@ const vacancy = (overrides: Partial<Vacancy> = {}): Vacancy =>
                     'Kafka',
                 ],
                 quote: 'Kafka in production',
+                families: [],
             },
             {
                 id: 'R3',
@@ -47,6 +50,7 @@ const vacancy = (overrides: Partial<Vacancy> = {}): Vacancy =>
                 ],
                 technologies: [],
                 quote: 'Great communication',
+                families: [],
             },
             {
                 id: 'R4',
@@ -59,6 +63,7 @@ const vacancy = (overrides: Partial<Vacancy> = {}): Vacancy =>
                     'Kubernetes',
                 ],
                 quote: 'Kubernetes is a plus',
+                families: [],
             },
         ],
         skills: [
@@ -68,6 +73,7 @@ const vacancy = (overrides: Partial<Vacancy> = {}): Vacancy =>
                 required: true,
                 kind: 'technology',
                 oneOf: null,
+                family: null,
             },
             {
                 name: 'Kafka',
@@ -75,6 +81,7 @@ const vacancy = (overrides: Partial<Vacancy> = {}): Vacancy =>
                 required: true,
                 kind: 'technology',
                 oneOf: null,
+                family: null,
             },
             {
                 name: 'k8s',
@@ -82,6 +89,7 @@ const vacancy = (overrides: Partial<Vacancy> = {}): Vacancy =>
                 required: false,
                 kind: 'technology',
                 oneOf: null,
+                family: null,
             },
             {
                 name: 'Distributed systems',
@@ -89,6 +97,7 @@ const vacancy = (overrides: Partial<Vacancy> = {}): Vacancy =>
                 required: true,
                 kind: 'keyword',
                 oneOf: null,
+                family: null,
             },
         ],
         ...overrides,
@@ -334,6 +343,7 @@ describe('evaluate', () => {
                         required: true,
                         kind: 'technology',
                         oneOf: null,
+                        family: null,
                     },
                     {
                         name: 'SQL',
@@ -341,6 +351,7 @@ describe('evaluate', () => {
                         required: true,
                         kind: 'technology',
                         oneOf: null,
+                        family: null,
                     },
                     {
                         name: 'OAuth',
@@ -348,6 +359,7 @@ describe('evaluate', () => {
                         required: true,
                         kind: 'technology',
                         oneOf: null,
+                        family: null,
                     },
                 ],
             }),
@@ -525,6 +537,7 @@ describe('evaluate', () => {
                         required: true,
                         kind: 'technology',
                         oneOf: 'queue',
+                        family: null,
                     },
                     {
                         name: 'RabbitMQ',
@@ -532,6 +545,7 @@ describe('evaluate', () => {
                         required: true,
                         kind: 'technology',
                         oneOf: 'queue',
+                        family: null,
                     },
                     {
                         name: 'SQS',
@@ -539,6 +553,7 @@ describe('evaluate', () => {
                         required: true,
                         kind: 'technology',
                         oneOf: 'aws-queue',
+                        family: null,
                     },
                     {
                         name: 'Kinesis',
@@ -546,6 +561,7 @@ describe('evaluate', () => {
                         required: true,
                         kind: 'technology',
                         oneOf: 'aws-queue',
+                        family: null,
                     },
                 ],
             }),
@@ -587,5 +603,72 @@ describe('evaluate', () => {
             },
         ])
         expect(result.group).toBe('A')
+    })
+
+    it('counts a technology of the same family as the one asked for: RabbitMQ for Kafka (D-164)', () => {
+        const families = new FamilyIndex(
+            [
+                {
+                    id: 'message-broker',
+                    terms: [
+                        'Kafka',
+                        'RabbitMQ',
+                        'Amazon SQS',
+                    ],
+                },
+            ],
+            techKey,
+        )
+        const kafka = vacancy({
+            skills: vacancy().skills.map(skill =>
+                skill.name === 'Kafka'
+                    ? {
+                          ...skill,
+                          family: 'message-broker',
+                      }
+                    : skill,
+            ),
+        })
+        const result = evaluate({
+            answer: answer({
+                requirements: answer().requirements.map(item =>
+                    item.id === 'R2'
+                        ? {
+                              ...item,
+                              coverage: 'missing',
+                              caseIds: [],
+                          }
+                        : item,
+                ),
+            }),
+            vacancy: kafka,
+            profile,
+            baseCv,
+            families,
+        })
+        expect(result.missingSkills).toEqual([])
+        expect(result.baseCv.missingSkills).toEqual([])
+        // The model left it missing; the RabbitMQ case shows a broker: partial, and the base CV prints that case.
+        expect(result.requirements[1]).toMatchObject({
+            id: 'R2',
+            coverage: 'partial',
+            caseIds: [
+                'C2',
+            ],
+            inBaseCv: true,
+        })
+        expect(result.baseCv.uncovered).toEqual([])
+        expect(result.corrections).toContainEqual(expect.stringContaining('R2: missing, but cases show'))
+        // Without the families, Kafka stays missing.
+        expect(
+            evaluate({
+                answer: answer(),
+                vacancy: kafka,
+                profile,
+                baseCv,
+            }).missingSkills,
+        ).toEqual([
+            'Kafka',
+        ])
     })
 })

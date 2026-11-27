@@ -1,5 +1,6 @@
 import type { ProfileDocument } from '../profile/profile.schemas.js'
 import type { CvDocument } from '../tex/cv-document.js'
+import { FamilyIndex, type SkillFamily, vacancyFamilyTechnologies } from '../vacancy/families.js'
 import type { Vacancy } from '../vacancy/vacancy-format.js'
 import { type Analysis, analysisFromMatch, type EmploymentPlan, type MatchSource, planEmployments } from './analysis.js'
 import { type CvBase, cvBase } from './base-cv.js'
@@ -20,7 +21,15 @@ import { type CvPromptRules, compositionUserMessage, vacancyStack } from './cv.p
 import type { CompositionAnswer } from './cv-generation.schemas.js'
 import type { CvInputs } from './cv-inputs.js'
 import { buildGeneralCv, generalContent } from './general-cv.js'
-import { missingSkills, type VacancySkill, vacancySkillsOf } from './skills.js'
+import { missingSkills, skillKey, type VacancySkill, vacancySkillsOf } from './skills.js'
+import {
+    type CaseSubstitution,
+    enforceSubstitutions,
+    type SubstitutionOutcome,
+    substitutionsOf,
+    type TechSubstitution,
+    withProfileSubstitutions,
+} from './substitutions.js'
 import { buildTailoredCv, type FitState, initialFitState } from './tailored-cv.js'
 import { cvTitle } from './title.js'
 
@@ -43,6 +52,11 @@ export type CvPlan = {
     analysis: Analysis
     plans: EmploymentPlan[]
     vacancySkills: VacancySkill[]
+    /** The vacancy's technologies the CV writes for the person's of the same family (D-164). */
+    substitutions: {
+        cases: CaseSubstitution[]
+        profile: TechSubstitution[]
+    }
     /** The user message of the model call; null for a general vacancy. */
     message: string | null
 }
@@ -55,7 +69,13 @@ export const promptRulesOf = (profile: ProfileDocument): CvPromptRules => ({
     additions: profile.settings.promptAdditions.cv,
 })
 
-export function planCv(input: { profile: ProfileDocument; vacancy: Vacancy; match: MatchSource }): CvPlan {
+export function planCv(input: {
+    profile: ProfileDocument
+    vacancy: Vacancy
+    match: MatchSource
+    /** The families of technologies of tailor-api-parser (D-164). */
+    families?: SkillFamily[]
+}): CvPlan {
     const { profile, vacancy } = input
     const analysis = analysisFromMatch(vacancy, input.match, profile.cases)
     const base = cvBase(profile)
@@ -69,10 +89,22 @@ export function planCv(input: { profile: ProfileDocument; vacancy: Vacancy; matc
             analysis,
             plans: [],
             vacancySkills: [],
+            substitutions: {
+                cases: [],
+                profile: [],
+            },
             message: null,
         }
     const plans = planEmployments(profile, vacancy.title ?? '', analysis, base.employments, fillPages)
-    const vacancySkills = vacancySkillsOf(vacancy.skills, base.skillRows, profileKeysOf(profile))
+    const profileKeys = profileKeysOf(profile)
+    const vacancySkills = vacancySkillsOf(vacancy.skills, base.skillRows, profileKeys)
+    const index = new FamilyIndex(input.families ?? [], skillKey)
+    const substitutions = substitutionsOf({
+        profile,
+        vacancy: vacancyFamilyTechnologies(vacancy, index),
+        index,
+        profileKeys,
+    })
     return {
         general: false,
         base,
@@ -81,12 +113,14 @@ export function planCv(input: { profile: ProfileDocument; vacancy: Vacancy; matc
         analysis,
         plans,
         vacancySkills,
+        substitutions,
         message: compositionUserMessage({
             profile,
             parsed: vacancy,
             analysis,
             plans,
             base,
+            substitutions,
         }),
     }
 }
@@ -114,6 +148,7 @@ export const inputsOf = (
         offered: item.ranked.map(entry => entry.item.id),
     })),
     vacancySkills: plan.vacancySkills,
+    substitutions: plan.substitutions.cases,
 })
 
 export type CvContent = {
@@ -126,6 +161,8 @@ export type CvContent = {
     changes: BulletChanges | null
     /** Vacancy skills no row prints: empty when D-118 holds. */
     missingSkills: string[]
+    /** What became of each pair of D-164 in its case's bullet. */
+    substitutions: SubstitutionOutcome[]
 }
 
 /** A bullet's variants after the check (D-153): a rewrite, or null for the case's own text. */
@@ -160,27 +197,38 @@ export function contentOf(
             headline: plan.title,
             changes: null,
             missingSkills: [],
+            substitutions: [],
         } satisfies CvContent
     }
-    const { analysis, base } = plan
+    const { analysis, base, substitutions } = plan
     const headline = cvTitle({
         proposed: answer.title,
         base: base.title,
     })
+    const swapped = enforceSubstitutions(
+        withOverrides(composeJobs(plan.plans, answer.employments), profile, overrides),
+        substitutions.cases,
+        profile,
+    )
     const content: TailoredContent = {
-        summary: composeSummary(profile, base, answer.summary),
-        jobs: withOverrides(composeJobs(plan.plans, answer.employments), profile, overrides),
+        summary: composeSummary(profile, base, answer.summary).map(item => ({
+            id: item.id,
+            full: withProfileSubstitutions(item.full, substitutions.profile, profile),
+            compact: withProfileSubstitutions(item.compact, substitutions.profile, profile),
+        })),
+        jobs: swapped.jobs,
         skills: composeSkills({
             profile,
             base,
             answer: answer.skillRows,
             vacancySkills: plan.vacancySkills,
             analysis,
+            substitutions: substitutions.profile,
         }),
     }
     const meta = {
         headline,
-        stack: base.stackLine,
+        stack: withProfileSubstitutions(base.stackLine, substitutions.profile, profile),
         keywords: [
             ...plan.vacancySkills.map(skill => skill.name),
             ...base.skillRows.flatMap(row => row.items.filter(item => item.core).map(item => item.name)),
@@ -194,6 +242,7 @@ export function contentOf(
         headline,
         changes: bulletChanges(content.jobs, profile.cases, vacancyStack(vacancy, analysis)),
         missingSkills: missingSkills(content.skills, plan.vacancySkills).map(skill => skill.name),
+        substitutions: swapped.outcomes,
     } satisfies CvContent
 }
 

@@ -21,10 +21,12 @@ import { AUDIENCE, ISSUER, startIdentity } from './identity.js'
 import {
     CATALOG_TEST_TOKEN,
     LLM_TEST_KEY,
+    PARSER_TEST_TOKEN,
     PROFILE_TEST_TOKEN,
     startInternal,
     startLlmGateway,
     startTex,
+    TEST_FAMILIES,
     TEX_TEST_TOKEN,
 } from './stand-ins.js'
 
@@ -46,6 +48,8 @@ export async function startApp(overrides: Record<string, string | undefined> = {
     const identity = await startIdentity()
     const catalog = await startInternal(CATALOG_TEST_TOKEN)
     const profile = await startInternal(PROFILE_TEST_TOKEN)
+    const parser = await startInternal(PARSER_TEST_TOKEN)
+    parser.put('/skill-families', TEST_FAMILIES)
     const llm = await startLlmGateway()
     const tex = await startTex()
     const files = await mkdtemp(join(tmpdir(), 'generator-files-'))
@@ -69,6 +73,8 @@ export async function startApp(overrides: Record<string, string | undefined> = {
         CATALOG_TOKEN: CATALOG_TEST_TOKEN,
         PROFILE_URL: profile.url,
         PROFILE_TOKEN: PROFILE_TEST_TOKEN,
+        PARSER_URL: parser.url,
+        PARSER_TOKEN: PARSER_TEST_TOKEN,
         LLM_GATEWAY_URL: llm.url,
         LLM_GATEWAY_KEY: LLM_TEST_KEY,
         LLM_MATCH_MODEL: 'test-model',
@@ -127,6 +133,7 @@ export async function startApp(overrides: Record<string, string | undefined> = {
         identity,
         catalog,
         profile,
+        parser,
         llm,
         tex,
         files,
@@ -163,6 +170,7 @@ export async function startApp(overrides: Record<string, string | undefined> = {
             await identity.close()
             await catalog.close()
             await profile.close()
+            await parser.close()
             await llm.close()
             await tex.close()
         },

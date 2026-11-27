@@ -1,5 +1,6 @@
 import { Module, type OnModuleInit } from '@nestjs/common'
 import { CatalogClient } from '../clients/catalog.client.js'
+import { ParserClient } from '../clients/parser.client.js'
 import { ProfileClient } from '../clients/profile.client.js'
 import { HealthRegistry } from '../common/health/health.registry.js'
 import { LlmGatewayClient } from '../llm/llm-gateway.client.js'
@@ -27,6 +28,7 @@ import { CvsService } from './cvs.service.js'
         MatchesRepository,
         CatalogClient,
         ProfileClient,
+        ParserClient,
         LlmGatewayClient,
         TailorTexClient,
     ],

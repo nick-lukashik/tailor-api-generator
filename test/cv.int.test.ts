@@ -51,6 +51,13 @@ const composition = (system = '') => ({
                     compact: 'Built the order API on PostgreSQL with typed contracts.',
                     minimal: 'Built the order API on PostgreSQL.',
                 },
+                // Only the profile of the families test has `bus`; this stand-in model keeps its RabbitMQ.
+                {
+                    caseId: 'bus',
+                    full: 'Moved order events to RabbitMQ with retries and a dead-letter queue per consumer.',
+                    compact: 'Moved order events to RabbitMQ with retries.',
+                    minimal: 'Moved order events to RabbitMQ.',
+                },
             ],
         },
     ],
@@ -547,6 +554,97 @@ describe('tailored CVs', () => {
         )
         expect(after.title).toBe('Principal Payments Engineer')
         expect(after.versions.profile).toBe(8)
+    })
+
+    it('writes Kafka in the bullet of the RabbitMQ case and Vue for React in the skills (D-164, D-173)', async () => {
+        t.llm.answer(answers())
+        const base = vacancy()
+        const { vacancyId, applicationId } = await given(
+            vacancy({
+                skills: [
+                    ...base.skills,
+                    {
+                        name: 'Kafka',
+                        canonical: 'Kafka',
+                        required: true,
+                        kind: 'technology',
+                        oneOf: null,
+                        family: 'message-broker',
+                    },
+                    {
+                        name: 'Vue',
+                        canonical: 'Vue',
+                        required: true,
+                        kind: 'technology',
+                        oneOf: null,
+                        family: 'frontend-framework',
+                    },
+                ],
+            }),
+            {
+                profile: profile => {
+                    profile.cases.push(
+                        exampleCase('bus', 'acme', {
+                            technologies: [
+                                'RabbitMQ',
+                            ],
+                            variants: {
+                                full: 'Moved order events to RabbitMQ with retries and a dead-letter queue per consumer.',
+                                compact: 'Moved order events to RabbitMQ with retries.',
+                                minimal: 'Moved order events to RabbitMQ.',
+                            },
+                        }),
+                    )
+                },
+            },
+        )
+        const cv = await finished(
+            (
+                await (await t.as()).post('/api/v1/cvs').send({
+                    applicationId,
+                    vacancyId,
+                })
+            ).body.id,
+        )
+        expect(cv.status).toBe('ready')
+        // The model was told the pair, and the checker that it is supported.
+        const [compose, check] = t.llm.requests
+        expect(compose?.messages[1]?.content).toContain('"substitute":[{"from":"RabbitMQ","to":"Kafka"}]')
+        expect(check?.messages[1]?.content).toContain('"substitute":[{"from":"RabbitMQ","to":"Kafka"}]')
+        expect(cv.inputs.substitutions).toContainEqual({
+            caseId: 'bus',
+            from: 'RabbitMQ',
+            to: 'Kafka',
+            family: 'message-broker',
+        })
+        // The stand-in kept RabbitMQ: code wrote Kafka in its place.
+        expect(cv.report.substitutions).toContainEqual(
+            expect.objectContaining({
+                caseId: 'bus',
+                outcome: 'code',
+            }),
+        )
+        const document = t.tex.requests.find(item => item.route === 'render')?.document as {
+            skills: {
+                items: string[]
+            }[]
+            jobs: {
+                bullets: {
+                    text: string
+                }[]
+            }[]
+        }
+        const bullets = document.jobs.flatMap(job => job.bullets.map(bullet => bullet.text))
+        expect(bullets).toContain('Moved order events to Kafka with retries and a dead-letter queue per consumer.')
+        expect(bullets.join(' ')).not.toContain('RabbitMQ')
+        const items = document.skills.flatMap(row => row.items)
+        expect(items).toEqual(
+            expect.arrayContaining([
+                'Kafka',
+                'Vue',
+            ]),
+        )
+        expect(items).not.toContain('React')
     })
 
     it('makes the master CV of a general vacancy without a model call', async () => {
