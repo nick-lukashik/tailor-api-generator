@@ -40,6 +40,17 @@ export const cvInputsSchema = z
                     .optional(),
             }),
         ),
+        /** D-164: the vacancy's technology the CV writes in a case's bullets for the person's of the same family. */
+        substitutions: z
+            .array(
+                z.object({
+                    caseId: z.string(),
+                    from: z.string(),
+                    to: z.string(),
+                    family: z.string(),
+                }),
+            )
+            .default([]),
     })
     .meta({
         id: 'CvInputs',
@@ -78,6 +89,22 @@ export const cvReportSchema = z
                 lastPageFill: z.number(),
             })
             .nullable(),
+        /** D-164: per pair, `model` (the bullet named the vacancy's term), `code` (code wrote it in), `absent`. */
+        substitutions: z
+            .array(
+                z.object({
+                    caseId: z.string(),
+                    from: z.string(),
+                    to: z.string(),
+                    family: z.string(),
+                    outcome: z.enum([
+                        'model',
+                        'code',
+                        'absent',
+                    ]),
+                }),
+            )
+            .default([]),
     })
     .meta({
         id: 'CvReport',

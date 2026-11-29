@@ -22,6 +22,38 @@ const bodyOf = async (request: IncomingMessage) => {
 
 export const CATALOG_TEST_TOKEN = 'test-catalog-token-0123456789abcdef'
 export const PROFILE_TEST_TOKEN = 'test-profile-token-0123456789abcdef'
+export const PARSER_TEST_TOKEN = 'test-parser-token-0123456789abcdef'
+
+/** What tailor-api-parser's `GET /internal/skill-families` answers in tests: a few families of its seed. */
+export const TEST_FAMILIES = {
+    families: [
+        {
+            id: 'message-broker',
+            terms: [
+                'Amazon SQS',
+                'Kafka',
+                'NATS',
+                'RabbitMQ',
+            ],
+        },
+        {
+            id: 'frontend-framework',
+            terms: [
+                'Angular',
+                'React',
+                'Svelte',
+                'Vue',
+            ],
+        },
+        {
+            id: 'relational-db',
+            terms: [
+                'MySQL',
+                'PostgreSQL',
+            ],
+        },
+    ],
+}
 
 /**
  * A stand-in for the internal routes of another service: `put(path, body)`

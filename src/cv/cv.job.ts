@@ -8,6 +8,7 @@ import { fromDrizzle, type JobWithMetadata, PgBoss } from 'pg-boss'
 import { z } from 'zod'
 import { CatalogClient } from '../clients/catalog.client.js'
 import { UpstreamError } from '../clients/internal-client.js'
+import { ParserClient } from '../clients/parser.client.js'
 import { ProfileClient } from '../clients/profile.client.js'
 import { DB } from '../common/database/database.js'
 import { AppError } from '../common/http/app-error.js'
@@ -39,6 +40,7 @@ import { bulletId, initialFitState } from './tailored-cv.js'
 const reportOf = (check: CvReport['check']): CvReport => ({
     check,
     fit: null,
+    substitutions: [],
 })
 
 export const CV_QUEUE = 'generator.cv'
@@ -118,6 +120,7 @@ export class CvJob implements OnModuleInit, OnApplicationBootstrap {
         private readonly matches: MatchesRepository,
         private readonly catalog: CatalogClient,
         private readonly profiles: ProfileClient,
+        private readonly parser: ParserClient,
         private readonly llm: LlmGatewayClient,
         private readonly tex: TailorTexClient,
         private readonly storage: FileStorage,
@@ -232,10 +235,12 @@ export class CvJob implements OnModuleInit, OnApplicationBootstrap {
         if (!match?.result || match.status !== 'succeeded') throw new CvStepError('match_not_ready', false)
         const card = await this.catalog.card(row.vacancyId, signal)
         const profile = await this.profiles.document(row.userId, signal)
+        const families = await this.parser.families(signal)
         const plan = planCv({
             profile: profile.document,
             vacancy: card.document,
             match: match.result,
+            families: families,
         })
         await this.repository.setInputs(row.id, {
             vacancyVersion: card.vacancy.version,
@@ -278,7 +283,7 @@ export class CvJob implements OnModuleInit, OnApplicationBootstrap {
                     'checkJobId',
                     {
                         system: CHECK_SYSTEM_PROMPT,
-                        user: checkUserMessage(bullets, profile.document),
+                        user: checkUserMessage(bullets, profile.document, plan.substitutions.cases),
                         schema: bulletCheckSchema,
                         schemaName: 'cv_bullet_check',
                         purpose: 'cv-check',
@@ -327,6 +332,7 @@ export class CvJob implements OnModuleInit, OnApplicationBootstrap {
         const report = {
             check: outcome.check,
             fit: file.fit,
+            substitutions: made.substitutions,
         }
         const saved = await this.db.transaction(async tx => {
             const ready = await this.repository.ready(tx, row.id, {

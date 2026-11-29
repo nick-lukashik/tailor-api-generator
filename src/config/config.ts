@@ -44,6 +44,11 @@ export const profileConfig = registerAs('profile', () => ({
     token: env().PROFILE_TOKEN,
 }))
 
+export const parserConfig = registerAs('parser', () => ({
+    url: base(env().PARSER_URL),
+    token: env().PARSER_TOKEN,
+}))
+
 export const llmConfig = registerAs('llm', () => ({
     url: base(env().LLM_GATEWAY_URL),
     key: env().LLM_GATEWAY_KEY,

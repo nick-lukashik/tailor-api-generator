@@ -41,6 +41,11 @@ export const envSchema = baseEnvSchema
         PROFILE_TOKEN: z.string().min(32, {
             error: 'at least 32 characters (the INTERNAL_API_TOKEN of tailor-api-profile)',
         }),
+        /** tailor-api-parser: the families of technologies (D-164), with its INTERNAL_API_TOKEN. */
+        PARSER_URL: z.url().default('http://tailor-api-parser.prod.svc'),
+        PARSER_TOKEN: z.string().min(32, {
+            error: 'at least 32 characters (the INTERNAL_API_TOKEN of tailor-api-parser)',
+        }),
         /** The platform model gateway (OpenAI-compatible) and this service's client key in it. */
         LLM_GATEWAY_URL: z.url().default('http://llm-gateway.prod.svc'),
         LLM_GATEWAY_KEY: z.string().min(32, {

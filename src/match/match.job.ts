@@ -5,6 +5,7 @@ import { fromDrizzle, type JobWithMetadata, PgBoss } from 'pg-boss'
 import { z } from 'zod'
 import { CatalogClient } from '../clients/catalog.client.js'
 import { UpstreamError } from '../clients/internal-client.js'
+import { ParserClient } from '../clients/parser.client.js'
 import { ProfileClient } from '../clients/profile.client.js'
 import { DB } from '../common/database/database.js'
 import { PG_BOSS } from '../common/jobs/jobs.module.js'
@@ -14,7 +15,8 @@ import { Metrics } from '../common/metrics/metrics.js'
 import type { Db, MatchRunRow, Tx } from '../db/types.js'
 import { LlmGatewayClient } from '../llm/llm-gateway.client.js'
 import { classifyJobError, LlmCallError, readCompletion } from '../llm/llm-gateway.js'
-import { evaluate, MatchIncomplete } from './evaluate.js'
+import { FamilyIndex } from '../vacancy/families.js'
+import { evaluate, MatchIncomplete, techKey } from './evaluate.js'
 import { matchReadyV1 } from './match.events.js'
 import { MATCH_SYSTEM_PROMPT, matchUserMessage } from './match.prompt.js'
 import { type ModelMatch, modelMatchSchema } from './match-format.js'
@@ -77,6 +79,7 @@ export class MatchJob implements OnModuleInit, OnApplicationBootstrap {
         private readonly repository: MatchesRepository,
         private readonly catalog: CatalogClient,
         private readonly profiles: ProfileClient,
+        private readonly parser: ParserClient,
         private readonly llm: LlmGatewayClient,
         private readonly relay: OutboxRelay,
         metrics: Metrics,
@@ -181,6 +184,7 @@ export class MatchJob implements OnModuleInit, OnApplicationBootstrap {
         const card = await this.catalog.card(run.vacancyId, signal)
         const profile = await this.profiles.profile(run.userId, signal)
         const baseCv = await this.profiles.baseCv(run.userId, signal)
+        const families = await this.parser.families(signal)
         // A save between the two reads: the next try reads both again.
         if (baseCv.version !== profile.version) throw new Retry('profile_changed')
         await this.repository.setVersions(run.id, card.vacancy.version, profile.version)
@@ -192,12 +196,13 @@ export class MatchJob implements OnModuleInit, OnApplicationBootstrap {
             ? {
                   output: reusable.answer,
               }
-            : await this.answer(run, card.document, profile.document, signal)
+            : await this.answer(run, card.document, profile.document, families, signal)
         const result = evaluate({
             answer: completion.output,
             vacancy: card.document,
             profile: profile.document,
             baseCv,
+            families: new FamilyIndex(families, techKey),
         })
         const saved = await this.db.transaction(async tx => {
             const row = await this.repository.succeed(tx, run.id, {
@@ -251,6 +256,7 @@ export class MatchJob implements OnModuleInit, OnApplicationBootstrap {
         run: MatchRunRow,
         vacancy: Parameters<typeof matchUserMessage>[0],
         profile: Parameters<typeof matchUserMessage>[1],
+        families: Parameters<typeof matchUserMessage>[2],
         signal: AbortSignal,
     ) {
         let llmJobId = run.llmJobId
@@ -260,7 +266,7 @@ export class MatchJob implements OnModuleInit, OnApplicationBootstrap {
                     model: run.model,
                     reasoningEffort: run.effort,
                     system: MATCH_SYSTEM_PROMPT,
-                    user: matchUserMessage(vacancy, profile),
+                    user: matchUserMessage(vacancy, profile, families),
                     schema: modelMatchSchema,
                     schemaName: 'match',
                     purpose: 'vacancy-match',

@@ -5,7 +5,7 @@ import { z } from 'zod'
  * vacancy, without any profile, and what the catalog stores and the generator
  * takes as is. A change of a field's meaning is a new `VACANCY_FORMAT_VERSION`.
  */
-export const VACANCY_FORMAT_VERSION = 3
+export const VACANCY_FORMAT_VERSION = 4
 
 /*
  * Version 2 (D-140): a skill keeps the posting's own spelling in `name` and
@@ -13,6 +13,9 @@ export const VACANCY_FORMAT_VERSION = 3
  * In version 1 `name` was the dictionary's spelling.
  * Version 3 (D-145): skills the posting names as alternatives ("Kafka, RabbitMQ
  * or SQS") share a `oneOf` label; any one of the group is enough.
+ * Version 4 (D-164): a skill and a requirement's technologies carry their
+ * family of the dictionary (`message-broker`): a person with another
+ * technology of the family meets it.
  */
 
 const text = z.string()
@@ -139,6 +142,8 @@ export const vacancySkillSchema = z.strictObject({
     kind: z.enum(skillKinds),
     /** Skills with the same label are alternatives: the posting asks for any one of them. Null: asked by itself. */
     oneOf: z.string().nullable(),
+    /** The dictionary's family of technologies doing the same job (`message-broker`, D-164); null for none. */
+    family: z.string().nullable(),
 })
 export type VacancySkill = z.output<typeof vacancySkillSchema>
 
@@ -194,12 +199,26 @@ export const modelVacancySchema = z.strictObject({
 })
 export type ModelVacancy = z.output<typeof modelVacancySchema>
 
+/** A requirement of the format: the model's, with the family of each technology that has one (D-164). */
+export const vacancyRequirementItemSchema = z.strictObject({
+    ...requirementItemSchema.shape,
+    /** The technologies of `technologies` that belong to a family of the dictionary, with it. */
+    families: z.array(
+        z.strictObject({
+            technology: text,
+            family: text,
+        }),
+    ),
+})
+export type VacancyRequirementItem = z.output<typeof vacancyRequirementItemSchema>
+
 /** The vacancy in the single format: the model's answer after the code's checks, plus what only code decides. */
 export const vacancySchema = z
     .strictObject({
         formatVersion: z.literal(VACANCY_FORMAT_VERSION),
         promptVersion: z.number().int().min(1),
         ...modelVacancySchema.shape,
+        requirementItems: z.array(vacancyRequirementItemSchema),
         skills: z.array(vacancySkillSchema),
         /** True when at least one requirement has the category `AI` (D-137). Counted by code. */
         aiRequirements: z.boolean(),
