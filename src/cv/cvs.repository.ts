@@ -140,6 +140,8 @@ export class CvsRepository {
             pages: number
             builds: number
             report: CvReport
+            /** The title the CV came out with (the model's by the person's rule, D-163). */
+            title: string
         },
     ): Promise<CvRow | undefined> {
         const [row] = await tx

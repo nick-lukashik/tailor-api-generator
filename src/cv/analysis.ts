@@ -203,37 +203,71 @@ export type Quota = {
 export type EmploymentPlan = {
     employment: Employment
     quota: Quota
-    /** Its eligible active cases, best first, with their score. */
+    /** Its eligible active cases (and those the base CV picked), best first, with their score. */
     ranked: {
         item: ProfileCase
         score: number
     }[]
-    /** The code's pick: the best `target` cases, one per achievement group on the whole CV, best first. */
+    /** The code's pick: the base CV's cases first, then the best ones, one per achievement group on the whole CV. */
     suggested: string[]
+    /** Cases written beyond the target to fill the last page (`cvRules.fillPages`); the fit drops them first. */
+    fill: number
 }
 
 /** Bullets an employment may print at most (the template's 20, fixed bullets first). */
 const BULLETS_MAX = 20
+/** Cases an employment may get beyond its target when the person wants the pages filled. */
+export const FILL_CANDIDATES = 6
 
-/** Employments a CV prints, by `order`: every one of them (D-161). */
-export const tailoredEmployments = (profile: ProfileDocument) =>
-    profile.employments
+/** The base CV's cases of each employment, in order (D-162); null: the person has not picked any. */
+export type BasePick =
+    | {
+          employmentId: string
+          caseIds: string[]
+      }[]
+    | null
+
+/**
+ * Employments a CV prints, every one of them (D-161): the base CV's in its
+ * order first, then the others by `order`.
+ */
+export function tailoredEmployments(profile: ProfileDocument, base: BasePick = null) {
+    const position = new Map(
+        (base ?? []).map((item, index) => [
+            item.employmentId,
+            index,
+        ]),
+    )
+    const rank = (id: string) => position.get(id) ?? Number.POSITIVE_INFINITY
+    return profile.employments
         .map((employment, index) => ({
             employment,
             index,
         }))
-        .sort((a, b) => a.employment.order - b.employment.order || a.index - b.index)
+        .sort(
+            (a, b) =>
+                rank(a.employment.id) - rank(b.employment.id)
+                || a.employment.order - b.employment.order
+                || a.index - b.index,
+        )
         .map(({ employment }) => employment)
+}
 
 /**
- * Per employment: its quota (the general one; every eligible case without a
- * quota), its target capped by the
- * eligible cases and the template's bullets, its cases ranked by score (plus
- * the bonus for the vacancy's main stack), and the code's suggestion the
- * composition may revise. The CV prints exactly `target` bullets; only the
- * fit cuts below it, down to `min`.
+ * Per employment: its target (the general quota; else as many cases as the
+ * base CV picked; else every eligible case), capped by the cases and the
+ * template's bullets; its cases ranked by score (plus the bonus for the
+ * vacancy's main stack); the code's suggestion the composition may revise:
+ * the base CV's cases first. With `fillPages` up to FILL_CANDIDATES more
+ * cases are written, and the fit drops them first while the pages overflow.
  */
-export function planEmployments(profile: ProfileDocument, title: string, analysis: Analysis): EmploymentPlan[] {
+export function planEmployments(
+    profile: ProfileDocument,
+    title: string,
+    analysis: Analysis,
+    base: BasePick = null,
+    fillPages = false,
+): EmploymentPlan[] {
     const role = roleProfile(title, analysis)
     const weights = categoryWeights(role, analysis.requirements)
     const texts = analysis.requirements.flatMap(requirement => [
@@ -242,10 +276,16 @@ export function planEmployments(profile: ProfileDocument, title: string, analysi
     ])
     const stack = mainStack(analysis.requirements)
     const usedGroups = new Set<string>()
-    return tailoredEmployments(profile).map(employment => {
+    return tailoredEmployments(profile, base).map(employment => {
         const room = Math.max(0, BULLETS_MAX - employment.fixedBullets.length)
+        const picked = base?.find(item => item.employmentId === employment.id)?.caseIds ?? []
         const ranked = profile.cases
-            .filter(item => item.employmentId === employment.id && item.active && eligible(item, texts))
+            .filter(
+                item =>
+                    item.employmentId === employment.id
+                    && item.active
+                    && (picked.includes(item.id) || eligible(item, texts)),
+            )
             .map((item, index) => ({
                 item,
                 index,
@@ -256,24 +296,36 @@ export function planEmployments(profile: ProfileDocument, title: string, analysi
                 item,
                 score,
             }))
+        const known = new Set(ranked.map(entry => entry.item.id))
+        const basePicked = picked.filter(id => known.has(id))
         const configured = employment.quota?.general
-        const target = Math.min(room, ranked.length, configured?.target ?? ranked.length)
+        const wanted = configured?.target ?? (base && basePicked.length ? basePicked.length : ranked.length)
+        const target = Math.min(room, ranked.length, wanted)
         const quota = {
             min: Math.min(target, configured?.min ?? 0),
             target,
         }
         const suggested: string[] = []
+        for (const id of basePicked) {
+            if (suggested.length >= quota.target) break
+            const item = ranked.find(entry => entry.item.id === id)?.item
+            if (item?.achievementGroup) usedGroups.add(item.achievementGroup)
+            suggested.push(id)
+        }
         for (const { item } of ranked) {
             if (suggested.length >= quota.target) break
+            if (suggested.includes(item.id)) continue
             if (item.achievementGroup && usedGroups.has(item.achievementGroup)) continue
             if (item.achievementGroup) usedGroups.add(item.achievementGroup)
             suggested.push(item.id)
         }
+        const fill = fillPages ? Math.max(0, Math.min(FILL_CANDIDATES, ranked.length - target, room - target)) : 0
         return {
             employment,
             quota,
             ranked,
             suggested,
+            fill,
         }
     })
 }

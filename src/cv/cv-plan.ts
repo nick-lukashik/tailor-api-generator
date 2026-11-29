@@ -2,6 +2,7 @@ import type { ProfileDocument } from '../profile/profile.schemas.js'
 import type { CvDocument } from '../tex/cv-document.js'
 import type { Vacancy } from '../vacancy/vacancy-format.js'
 import { type Analysis, analysisFromMatch, type EmploymentPlan, type MatchSource, planEmployments } from './analysis.js'
+import { type CvBase, cvBase } from './base-cv.js'
 import {
     type BulletChanges,
     bulletChanges,
@@ -9,34 +10,36 @@ import {
     composeJobs,
     composeSkills,
     composeSummary,
-    cvSkillRows,
-    extrasOrder,
+    fillDropOrder,
     profileKeysOf,
     type TailoredContent,
     type TailoredJob,
-    tailoredSummarySource,
     type Variants,
 } from './compose.js'
-import { compositionUserMessage, extrasOf, vacancyStack } from './cv.prompts.js'
+import { type CvPromptRules, compositionUserMessage, vacancyStack } from './cv.prompts.js'
 import type { CompositionAnswer } from './cv-generation.schemas.js'
 import type { CvInputs } from './cv-inputs.js'
 import { buildGeneralCv, generalContent } from './general-cv.js'
-import { cvHeadline } from './master-cv.js'
 import { missingSkills, type VacancySkill, vacancySkillsOf } from './skills.js'
 import { buildTailoredCv, type FitState, initialFitState } from './tailored-cv.js'
-import { cvTitle, ruleTitle } from './title.js'
+import { cvTitle } from './title.js'
 
 /*
  * One tailored CV, apart from I/O: what code decides before the model call
- * (`planCv`: the title, the cases each employment is offered,
- * the skill rows, the message to the model) and how the model's answer becomes
- * the content and the document (`contentOf`). A general vacancy (a talent pool)
- * needs no call: the master CV as is (`general-cv.ts`).
+ * (`planCv`: the base CV it starts from, the cases each employment is
+ * offered, the vacancy's skills, the message to the model) and how the
+ * model's answer becomes the content and the document (`contentOf`). The
+ * title and the skill rows follow the person's rules (`cvRules`, D-163) in
+ * the model's answer, grounded by code. A general vacancy (a talent pool)
+ * needs no call: the base CV as is (`general-cv.ts`).
  */
 
 export type CvPlan = {
     general: boolean
+    base: CvBase
+    /** The base title: the CV's title until the model has chosen one. */
     title: string
+    fillPages: boolean
     analysis: Analysis
     plans: EmploymentPlan[]
     vacancySkills: VacancySkill[]
@@ -44,31 +47,37 @@ export type CvPlan = {
     message: string | null
 }
 
+/** The person's rules the CV prompt carries. */
+export const promptRulesOf = (profile: ProfileDocument): CvPromptRules => ({
+    prompt: profile.cvRules.prompt,
+    title: profile.cvRules.title,
+    skillRows: profile.cvRules.skillRows,
+    additions: profile.settings.promptAdditions.cv,
+})
+
 export function planCv(input: { profile: ProfileDocument; vacancy: Vacancy; match: MatchSource }): CvPlan {
     const { profile, vacancy } = input
     const analysis = analysisFromMatch(vacancy, input.match, profile.cases)
+    const base = cvBase(profile)
+    const fillPages = profile.cvRules.fillPages
     if (vacancy.kind === 'general')
         return {
             general: true,
-            title: cvHeadline(profile),
+            base,
+            title: base.title,
+            fillPages,
             analysis,
             plans: [],
             vacancySkills: [],
             message: null,
         }
-    const title = cvTitle({
-        proposed: ruleTitle({
-            ...vacancy,
-            profileKeys: profileKeysOf(profile),
-        }),
-        vacancyTitle: vacancy.title,
-        headline: cvHeadline(profile),
-    })
-    const plans = planEmployments(profile, vacancy.title ?? '', analysis)
-    const vacancySkills = vacancySkillsOf(vacancy.skills, cvSkillRows(profile), profileKeysOf(profile))
+    const plans = planEmployments(profile, vacancy.title ?? '', analysis, base.employments, fillPages)
+    const vacancySkills = vacancySkillsOf(vacancy.skills, base.skillRows, profileKeysOf(profile))
     return {
         general: false,
-        title,
+        base,
+        title: base.title,
+        fillPages,
         analysis,
         plans,
         vacancySkills,
@@ -77,7 +86,7 @@ export function planCv(input: { profile: ProfileDocument; vacancy: Vacancy; matc
             parsed: vacancy,
             analysis,
             plans,
-            summary: tailoredSummarySource(profile),
+            base,
         }),
     }
 }
@@ -94,11 +103,12 @@ export const inputsOf = (
     matchProfileVersion: match.profileVersion,
     general: plan.general,
     title: plan.title,
+    fillPages: plan.fillPages,
     aiRole: plan.analysis.aiRole,
     employments: plan.plans.map(item => ({
         employmentId: item.employment.id,
         target: item.quota.target,
-        extras: extrasOf(item),
+        fill: item.fill,
         min: item.quota.min,
         suggested: item.suggested,
         offered: item.ranked.map(entry => entry.item.id),
@@ -109,9 +119,9 @@ export const inputsOf = (
 export type CvContent = {
     content: TailoredContent
     build: (state: FitState) => CvDocument
-    /** The fit starts with the spare bullets left out; the growth brings them back in this order (D-149). */
     initial: FitState
-    extras: string[]
+    /** The bullets written to fill the page, in the order the fit drops them. */
+    fillDrops: string[]
     headline: string
     changes: BulletChanges | null
     /** Vacancy skills no row prints: empty when D-118 holds. */
@@ -123,7 +133,7 @@ export type BulletOverrides = Record<string, Variants | null>
 
 /** The bullets the composition gives, after the code's own checks, as the bullet check reads them. */
 export function draftBullets(plan: CvPlan, answer: CompositionAnswer) {
-    return composeJobs(plan.plans, answer.employments, answer.extras, extrasOf).flatMap(job =>
+    return composeJobs(plan.plans, answer.employments).flatMap(job =>
         job.bullets.map(bullet => ({
             caseId: bullet.caseId,
             ...bullet.variants,
@@ -132,7 +142,7 @@ export function draftBullets(plan: CvPlan, answer: CompositionAnswer) {
     )
 }
 
-/** The content and the document builder: the model's bullets and summary, the code's title and rows. */
+/** The content and the document builder: the model's title, rows, bullets and summary, grounded by code. */
 export function contentOf(
     plan: CvPlan,
     profile: ProfileDocument,
@@ -146,35 +156,42 @@ export function contentOf(
             content,
             build: (state: FitState) => buildGeneralCv(profile, content, state),
             initial: initialFitState(),
-            extras: [],
+            fillDrops: [],
             headline: plan.title,
             changes: null,
             missingSkills: [],
         } satisfies CvContent
     }
-    const { analysis } = plan
+    const { analysis, base } = plan
+    const headline = cvTitle({
+        proposed: answer.title,
+        base: base.title,
+    })
     const content: TailoredContent = {
-        summary: composeSummary(profile, answer.summary),
-        jobs: withOverrides(composeJobs(plan.plans, answer.employments, answer.extras, extrasOf), profile, overrides),
-        skills: composeSkills(profile, plan.vacancySkills, analysis),
+        summary: composeSummary(profile, base, answer.summary),
+        jobs: withOverrides(composeJobs(plan.plans, answer.employments), profile, overrides),
+        skills: composeSkills({
+            profile,
+            base,
+            answer: answer.skillRows,
+            vacancySkills: plan.vacancySkills,
+            analysis,
+        }),
     }
     const meta = {
-        headline: plan.title,
+        headline,
+        stack: base.stackLine,
         keywords: [
             ...plan.vacancySkills.map(skill => skill.name),
-            ...cvSkillRows(profile).flatMap(row => row.items.filter(item => item.core).map(item => item.name)),
+            ...base.skillRows.flatMap(row => row.items.filter(item => item.core).map(item => item.name)),
         ],
     }
-    const extras = extrasOrder(content.jobs)
     return {
         content,
         build: (state: FitState) => buildTailoredCv(profile, content, state, meta),
-        initial: {
-            ...initialFitState(),
-            removed: extras,
-        },
-        extras,
-        headline: plan.title,
+        initial: initialFitState(),
+        fillDrops: fillDropOrder(content.jobs),
+        headline,
         changes: bulletChanges(content.jobs, profile.cases, vacancyStack(vacancy, analysis)),
         missingSkills: missingSkills(content.skills, plan.vacancySkills).map(skill => skill.name),
     } satisfies CvContent

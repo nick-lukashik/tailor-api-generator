@@ -29,9 +29,9 @@ import { CHECK_SYSTEM_PROMPT, checkUserMessage, compositionSystemPrompt } from '
 import { cvFileName } from './cv-file-name.js'
 import { type BulletCheck, bulletCheckSchema, compositionAnswerSchema } from './cv-generation.schemas.js'
 import type { CvReport } from './cv-inputs.js'
-import { type CvContent, contentOf, draftBullets, inputsOf, planCv } from './cv-plan.js'
+import { type CvContent, contentOf, draftBullets, inputsOf, planCv, promptRulesOf } from './cv-plan.js'
 import { CvsRepository } from './cvs.repository.js'
-import { fitCv, growCv } from './fitting.js'
+import { fitCv } from './fitting.js'
 import { cvName, masterCvIssues } from './master-cv.js'
 import { bulletId, initialFitState } from './tailored-cv.js'
 
@@ -250,7 +250,7 @@ export class CvJob implements OnModuleInit, OnApplicationBootstrap {
                 row,
                 'llmJobId',
                 {
-                    system: compositionSystemPrompt(profile.document.settings.promptAdditions.cv),
+                    system: compositionSystemPrompt(promptRulesOf(profile.document)),
                     user: plan.message ?? '',
                     schema: compositionAnswerSchema,
                     schemaName: 'cv_composition',
@@ -337,6 +337,7 @@ export class CvJob implements OnModuleInit, OnApplicationBootstrap {
                 pages: file.pages,
                 builds: file.builds,
                 report,
+                title: made.headline,
             })
             if (!ready?.finishedAt) return false
             await enqueueEvent(
@@ -352,7 +353,7 @@ export class CvJob implements OnModuleInit, OnApplicationBootstrap {
                         matchId: row.matchId,
                         profileVersion: profile.version,
                         vacancyVersion: card.vacancy.version,
-                        title: plan.title,
+                        title: made.headline,
                         fileName: file.fileName,
                         pages: file.pages,
                         finishedAt: ready.finishedAt.toISOString(),
@@ -447,6 +448,7 @@ export class CvJob implements OnModuleInit, OnApplicationBootstrap {
                 content: made.content,
                 maxPages,
                 build: made.build,
+                fillDrops: made.fillDrops,
                 bulletIds: new Map(
                     made.content.jobs.flatMap(job =>
                         job.bullets.map(bullet => [
@@ -460,20 +462,10 @@ export class CvJob implements OnModuleInit, OnApplicationBootstrap {
             made.initial,
         )
         if (!fit.fitted) throw new CvStepError(fit.code, false)
-        // D-149: the pages filled with spare bullets while there is room.
-        const grown = await growCv(
-            {
-                build: made.build,
-                maxPages,
-            },
-            measure,
-            fit,
-            made.extras,
-        )
         const rendered = await this.tex
             .render(
                 {
-                    document: grown.document,
+                    document: fit.document,
                     template: TEMPLATE,
                     maxPages,
                 },
@@ -491,20 +483,20 @@ export class CvJob implements OnModuleInit, OnApplicationBootstrap {
                 },
                 'CV taken with a line slightly over the margin',
             )
-        const pages = rendered.pages ?? grown.measurement.pages
+        const pages = rendered.pages ?? fit.measurement.pages
         return {
-            document: grown.document,
+            document: fit.document,
             fileKey,
             fileName: cvFileName(cvName(profile), made.headline),
             fileSize: pdf.length,
             pages,
-            builds: fit.builds + grown.builds + 1,
+            builds: fit.builds + 1,
             fit: {
-                builds: fit.builds + grown.builds + 1,
+                builds: fit.builds + 1,
                 nearMiss: fit.nearMiss,
-                extrasOffered: made.extras.length,
-                extrasAdded: grown.added,
-                lastPageFill: grown.measurement.fill[grown.measurement.pages - 1] ?? 0,
+                fillOffered: made.fillDrops.length,
+                fillDropped: made.fillDrops.filter(id => fit.state.removed.includes(id)),
+                lastPageFill: fit.measurement.fill[fit.measurement.pages - 1] ?? 0,
             },
         }
     }

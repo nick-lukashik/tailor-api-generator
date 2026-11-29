@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { aiProfile } from '../../test/fixtures/cv-profile.js'
 import type { CvDocument, CvMeasurement } from '../tex/cv-document.js'
 import type { TailoredContent } from './compose.js'
-import { fitCv, growCv, LINES_PER_PAGE, MAX_FIT_BUILDS, overflowLines } from './fitting.js'
+import { fitCv, LINES_PER_PAGE, MAX_FIT_BUILDS, overflowLines } from './fitting.js'
 import { buildTailoredCv, initialFitState } from './tailored-cv.js'
 
 const CHARS_PER_LINE = 50
@@ -98,7 +98,7 @@ function content(bullets: number): TailoredContent {
     }
 }
 
-const fitted = (tailored: TailoredContent, measure = measureOf(), maxPages = 1) => {
+const fitted = (tailored: TailoredContent, measure = measureOf(), maxPages = 1, fillDrops: string[] = []) => {
     const profile = aiProfile()
     return fitCv(
         {
@@ -107,8 +107,10 @@ const fitted = (tailored: TailoredContent, measure = measureOf(), maxPages = 1) 
             build: state =>
                 buildTailoredCv(profile, tailored, state, {
                     headline: 'Backend Engineer',
+                    stack: '',
                     keywords: [],
                 }),
+            fillDrops,
             bulletIds: new Map(
                 tailored.jobs.flatMap(job =>
                     job.bullets.map(bullet => [
@@ -128,6 +130,7 @@ describe('fitting a CV to its pages', () => {
         const measurement = await measureOf()(
             buildTailoredCv(aiProfile(), content(2), initialFitState(), {
                 headline: 'x',
+                stack: '',
                 keywords: [],
             }),
         )
@@ -242,109 +245,34 @@ describe('fitting a CV to its pages', () => {
     })
 })
 
-describe('the growth after the fit (D-149)', () => {
-    const measurement = (pages: number, lastFill: number) => ({
-        pages,
-        fill: [
-            ...Array.from(
-                {
-                    length: pages - 1,
-                },
-                () => 1,
-            ),
-            lastFill,
-        ],
-        sizeBytes: 1,
-        fits: true,
-        overfullPt: 0,
-        fontsOk: true,
-        blocks: [],
-        warnings: [],
-    })
-    const start = (removed: string[]) => ({
-        state: {
-            ...initialFitState(),
-            removed,
-        },
-        document: {} as never,
-        measurement: measurement(2, 0.4),
-    })
-
-    it('brings spare bullets back while the last page has room, and undoes a step that adds a page', async () => {
-        // Each spare bullet fills a tenth of the page; past 0.9 a third page starts.
-        const measure = async (document: { shown: number }) =>
-            0.4 + document.shown * 0.1 > 0.95 ? measurement(3, 0.1) : measurement(2, 0.4 + document.shown * 0.1)
-        const extras = [
-            'e1',
-            'e2',
-            'e3',
-            'e4',
-            'e5',
-            'e6',
-            'e7',
-            'e8',
-        ]
-        const grown = await growCv(
-            {
-                maxPages: 2,
-                build: state =>
-                    ({
-                        shown: extras.filter(id => !state.removed.includes(id)).length,
-                    }) as never,
-            },
-            measure as never,
-            start(extras),
-            extras,
-        )
-        expect(grown.added).toEqual([
-            'e1',
-            'e2',
-            'e3',
-            'e4',
-            'e5',
+describe('the bullets written to fill the page (cvRules.fillPages)', () => {
+    it('go first, the last of the drop order first, before the summary or any bullet is shortened', async () => {
+        const tailored = content(8)
+        for (const bullet of tailored.jobs[0]?.bullets.slice(5) ?? []) bullet.extra = true
+        const result = await fitted(tailored, measureOf(), 1, [
+            'b7',
+            'b6',
+            'b5',
         ])
-        expect(grown.measurement.pages).toBe(2)
-        expect(grown.state.removed).toEqual([
-            'e6',
-            'e7',
-            'e8',
+        if (!result.fitted) throw new Error(`not fitted: ${result.code}`)
+        expect(result.measurement.pages).toBe(1)
+        expect(result.state.removed.slice(0, 3)).toEqual([
+            'b7',
+            'b6',
+            'b5',
         ])
     })
 
-    it('does nothing when the page is full or there is nothing to add', async () => {
-        const full = {
-            ...start([
-                'e1',
-            ]),
-            measurement: measurement(2, 0.9),
-        }
-        expect(
-            (
-                await growCv(
-                    {
-                        maxPages: 2,
-                        build: () => ({}) as never,
-                    },
-                    async () => measurement(2, 1),
-                    full,
-                    [
-                        'e1',
-                    ],
-                )
-            ).added,
-        ).toEqual([])
-        expect(
-            (
-                await growCv(
-                    {
-                        maxPages: 2,
-                        build: () => ({}) as never,
-                    },
-                    async () => measurement(2, 1),
-                    start([]),
-                    [],
-                )
-            ).builds,
-        ).toBe(0)
+    it('stay when the page has room for them', async () => {
+        const tailored = content(2)
+        for (const bullet of tailored.jobs[0]?.bullets ?? []) bullet.extra = true
+        const result = await fitted(tailored, measureOf(), 2, [
+            'b1',
+            'b0',
+        ])
+        expect(result).toMatchObject({
+            fitted: true,
+            state: initialFitState(),
+        })
     })
 })

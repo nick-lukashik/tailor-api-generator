@@ -1,11 +1,13 @@
 import { describe, expect, it } from 'vitest'
 import { aiProfile, exampleCase } from '../../test/fixtures/cv-profile.js'
 import type { EmploymentPlan } from './analysis.js'
+import { cvBase } from './base-cv.js'
 import {
     bulletChanges,
     bulletVariants,
     cleanText,
     composeJobs,
+    composeSkills,
     composeSummary,
     dropHedges,
     keepsFigures,
@@ -91,6 +93,7 @@ describe('composing a CV from the cases', () => {
                 'a2',
                 'a3',
             ],
+            fill: 0,
         }
         const [job] = composeJobs(
             [
@@ -166,6 +169,7 @@ describe('composing a CV from the cases', () => {
                 score: 10 - index,
             })),
             suggested: ids.slice(0, target).map(item => item.id),
+            fill: 0,
         })
         const chosen = (ids: string[]) => [
             {
@@ -222,7 +226,7 @@ describe('composing a CV from the cases', () => {
         expect(capped?.minBullets).toBe(1)
     })
 
-    it('adapts the summary but keeps its figures, and the AI paragraph only for an AI role', () => {
+    it('adapts the summary but keeps its figures, every paragraph in every CV', () => {
         const profile = aiProfile()
         profile.career.careerStartYear = 2018
         const answer = [
@@ -238,12 +242,12 @@ describe('composing a CV from the cases', () => {
             },
         ]
         const now = new Date('2026-11-09T00:00:00Z')
-        expect(composeSummary(profile, answer, now)[0]).toEqual({
+        expect(composeSummary(profile, cvBase(profile), answer, now)[0]).toEqual({
             id: 'profile',
             full: 'An engineer with 8 years who ships products.',
             compact: 'Ships.',
         })
-        expect(composeSummary(profile, answer, now)[1]).toEqual({
+        expect(composeSummary(profile, cvBase(profile), answer, now)[1]).toEqual({
             id: 'ai_tools',
             full: 'Builds LLM features with evaluation.',
             compact: 'LLM.',
@@ -345,5 +349,58 @@ describe('composing a CV from the cases', () => {
             expected: 0,
             tailored: true,
         })
+    })
+
+    it("builds the skill rows the model gave by the person's rule, with only what the person has or the vacancy names", () => {
+        const profile = aiProfile()
+        const base = cvBase(profile)
+        const rows = composeSkills({
+            profile,
+            base,
+            answer: [
+                {
+                    label: 'Core',
+                    items: [
+                        'React.js',
+                        'Cobol',
+                        'react',
+                    ],
+                },
+                {
+                    label: 'Ничего',
+                    items: [
+                        'RAG',
+                    ],
+                },
+            ],
+            vacancySkills: [
+                {
+                    name: 'Postgres',
+                    required: true,
+                    kind: 'technology',
+                },
+            ],
+            analysis: {
+                requirements: [],
+            },
+        })
+        expect(rows.map(row => row.label)).toEqual([
+            'Core',
+        ])
+        // Cobol is nobody's, a repeat goes, a label not in English goes, the vacancy's Postgres is added.
+        expect(rows[0]?.items.map(item => item.name)).toEqual([
+            'Postgres',
+            'React.js',
+        ])
+        const fallback = composeSkills({
+            profile,
+            base,
+            answer: [],
+            vacancySkills: [],
+            analysis: {
+                requirements: [],
+            },
+        })
+        expect(fallback.map(row => row.label)).toEqual(base.skillRows.map(row => row.label))
     })
 })

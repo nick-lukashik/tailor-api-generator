@@ -28,12 +28,19 @@ const bulletSchema = z.strictObject({
 })
 
 /**
- * The composition call of a tailored CV: the chosen cases rewritten, a few
- * spare ones (`extras`, printed only while the page has room, D-149) and the
- * summary adapted. Title and skill rows are the code's (`title.ts`,
- * `skills.ts`), requirements and their cases the match's.
+ * The composition call of a tailored CV: the title and the skill rows by the
+ * person's rules (`cvRules`, D-163), the chosen cases rewritten and the
+ * summary adapted. Code grounds the title (`title.ts`) and the rows
+ * (`composeSkills`); requirements and their cases are the match's.
  */
 export const compositionAnswerSchema = z.strictObject({
+    title: z.string(),
+    skillRows: z.array(
+        z.strictObject({
+            label: z.string(),
+            items: z.array(z.string()),
+        }),
+    ),
     summary: z.array(
         z.strictObject({
             id: z.string(),
@@ -47,7 +54,6 @@ export const compositionAnswerSchema = z.strictObject({
             bullets: z.array(bulletSchema),
         }),
     ),
-    extras: z.array(bulletSchema),
 })
 export type CompositionAnswer = z.output<typeof compositionAnswerSchema>
 

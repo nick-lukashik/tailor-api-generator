@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { aiProfile, exampleCase } from '../../test/fixtures/cv-profile.js'
 import { type Analysis, analysisFromMatch, decideAiRole, planEmployments, tailoredEmployments } from './analysis.js'
-import { tailoredSummarySource } from './compose.js'
+import { cvBase } from './base-cv.js'
 
 const analysis = (aiRole: boolean, extra: Partial<Analysis> = {}): Analysis => ({
     vacancyKind: 'specific',
@@ -69,7 +69,7 @@ describe('the AI-role rule (D-115)', () => {
             'acme',
             'signal',
         ])
-        expect(tailoredSummarySource(profile).map(item => item.id)).toEqual([
+        expect(cvBase(profile).summary.map(item => item.id)).toEqual([
             'profile',
             'ai_tools',
         ])
