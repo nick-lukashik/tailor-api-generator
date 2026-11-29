@@ -36,7 +36,16 @@ export const matchSchema = z
             /** Known once the match read them. */
             profile: z.int().nullable(),
             vacancy: z.int().nullable(),
+            /** The prompt and format of the vacancy version's parse; null until read. */
+            vacancyParse: z
+                .object({
+                    prompt: z.int(),
+                    format: z.int(),
+                })
+                .nullable(),
         }),
+        /** Built by older rules (D-175): its prompt or format, or its vacancy's parse, is older than current. Nothing rebuilds by itself. */
+        stale: z.boolean(),
         group: z.enum(groups).nullable(),
         fit: z.enum(fits).nullable(),
         score: z.number().nullable(),

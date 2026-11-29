@@ -2114,6 +2114,89 @@
           "packs"
         ]
       }
+    },
+    "/api/v1/internal/applications/readiness": {
+      "post": {
+        "description": "Stale means built by older rules (D-175): an older prompt or format, or a vacancy whose parse is stale or that has a newer version. Nothing is rebuilt by itself; the create routes build anew.",
+        "operationId": "ReadinessController_of_v1",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReadinessQuery"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Readiness"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation failed (VALIDATION_FAILED)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid access token, or no service token on an internal route (UNAUTHORIZED)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal error (INTERNAL)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "A dependency (Postgres, the identity keys) busy, over its time budget or down, retry later (UNAVAILABLE)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "504": {
+            "description": "Request over its 10 s budget (TIMEOUT)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "summary": "The readiness of up to 200 applications of a person: match, CV, answers, letters, and what is stale",
+        "tags": [
+          "internal"
+        ]
+      }
     }
   },
   "info": {
@@ -2290,6 +2373,27 @@
                 "type": "integer",
                 "minimum": -9007199254740991,
                 "maximum": 9007199254740991
+              },
+              "vacancyParse": {
+                "nullable": true,
+                "type": "object",
+                "properties": {
+                  "prompt": {
+                    "type": "integer",
+                    "minimum": -9007199254740991,
+                    "maximum": 9007199254740991
+                  },
+                  "format": {
+                    "type": "integer",
+                    "minimum": -9007199254740991,
+                    "maximum": 9007199254740991
+                  }
+                },
+                "required": [
+                  "prompt",
+                  "format"
+                ],
+                "additionalProperties": false
               }
             },
             "required": [
@@ -2297,9 +2401,13 @@
               "format",
               "model",
               "profile",
-              "vacancy"
+              "vacancy",
+              "vacancyParse"
             ],
             "additionalProperties": false
+          },
+          "stale": {
+            "type": "boolean"
           },
           "group": {
             "nullable": true,
@@ -2364,6 +2472,7 @@
           "status",
           "failureCode",
           "versions",
+          "stale",
           "group",
           "fit",
           "score",
@@ -2714,15 +2823,40 @@
                 "type": "integer",
                 "minimum": -9007199254740991,
                 "maximum": 9007199254740991
+              },
+              "vacancyParse": {
+                "nullable": true,
+                "type": "object",
+                "properties": {
+                  "prompt": {
+                    "type": "integer",
+                    "minimum": -9007199254740991,
+                    "maximum": 9007199254740991
+                  },
+                  "format": {
+                    "type": "integer",
+                    "minimum": -9007199254740991,
+                    "maximum": 9007199254740991
+                  }
+                },
+                "required": [
+                  "prompt",
+                  "format"
+                ],
+                "additionalProperties": false
               }
             },
             "required": [
               "prompt",
               "model",
               "profile",
-              "vacancy"
+              "vacancy",
+              "vacancyParse"
             ],
             "additionalProperties": false
+          },
+          "stale": {
+            "type": "boolean"
           },
           "title": {
             "nullable": true,
@@ -2798,6 +2932,7 @@
           "failureCode",
           "matchId",
           "versions",
+          "stale",
           "title",
           "inputs",
           "report",
@@ -3277,15 +3412,40 @@
                 "type": "integer",
                 "minimum": -9007199254740991,
                 "maximum": 9007199254740991
+              },
+              "vacancyParse": {
+                "nullable": true,
+                "type": "object",
+                "properties": {
+                  "prompt": {
+                    "type": "integer",
+                    "minimum": -9007199254740991,
+                    "maximum": 9007199254740991
+                  },
+                  "format": {
+                    "type": "integer",
+                    "minimum": -9007199254740991,
+                    "maximum": 9007199254740991
+                  }
+                },
+                "required": [
+                  "prompt",
+                  "format"
+                ],
+                "additionalProperties": false
               }
             },
             "required": [
               "prompt",
               "model",
               "profile",
-              "vacancy"
+              "vacancy",
+              "vacancyParse"
             ],
             "additionalProperties": false
+          },
+          "stale": {
+            "type": "boolean"
           },
           "content": {
             "nullable": true,
@@ -3583,6 +3743,7 @@
           "matchId",
           "cvId",
           "versions",
+          "stale",
           "content",
           "check",
           "origin",
@@ -3660,6 +3821,122 @@
             "additionalProperties": false
           }
         ]
+      },
+      "ReadinessQuery": {
+        "type": "object",
+        "properties": {
+          "userId": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+          },
+          "applicationIds": {
+            "minItems": 1,
+            "maxItems": 200,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            }
+          }
+        },
+        "required": [
+          "userId",
+          "applicationIds"
+        ],
+        "additionalProperties": false
+      },
+      "Readiness": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "applicationId": {
+                  "type": "string",
+                  "format": "uuid",
+                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                },
+                "match": {
+                  "type": "string",
+                  "enum": [
+                    "ready",
+                    "running",
+                    "none",
+                    "failed"
+                  ]
+                },
+                "cv": {
+                  "type": "string",
+                  "enum": [
+                    "ready",
+                    "running",
+                    "none",
+                    "failed"
+                  ]
+                },
+                "answers": {
+                  "type": "string",
+                  "enum": [
+                    "ready",
+                    "running",
+                    "none",
+                    "failed"
+                  ]
+                },
+                "letters": {
+                  "type": "string",
+                  "enum": [
+                    "ready",
+                    "running",
+                    "none",
+                    "failed"
+                  ]
+                },
+                "stale": {
+                  "type": "object",
+                  "properties": {
+                    "vacancy": {
+                      "type": "boolean"
+                    },
+                    "match": {
+                      "type": "boolean"
+                    },
+                    "cv": {
+                      "type": "boolean"
+                    },
+                    "materials": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "vacancy",
+                    "match",
+                    "cv",
+                    "materials"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              "required": [
+                "applicationId",
+                "match",
+                "cv",
+                "answers",
+                "letters",
+                "stale"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "additionalProperties": false
       }
     }
   }

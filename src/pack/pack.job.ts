@@ -225,6 +225,8 @@ export class PackJob implements OnModuleInit, OnApplicationBootstrap {
         const plan = planForm(form, profile.document, language)
         await this.repository.setInputs(row.id, {
             vacancyVersion: card.vacancy.version,
+            vacancyPromptVersion: card.document.promptVersion,
+            vacancyFormatVersion: card.document.formatVersion,
             profileVersion: profile.version,
             matchId: match?.id ?? null,
             cvId: cv?.id ?? null,

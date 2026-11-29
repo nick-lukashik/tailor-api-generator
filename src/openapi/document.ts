@@ -28,6 +28,7 @@ const PLACEHOLDERS = {
     PARSER_TOKEN: 'openapi-placeholder-token-0123456789abcdef',
     LLM_GATEWAY_KEY: 'openapi-placeholder-token-0123456789abcdef',
     TEX_TOKEN: 'openapi-placeholder-token-0123456789abcdef',
+    INTERNAL_API_TOKEN: 'openapi-placeholder-token-0123456789abcdef',
     STORAGE_DRIVER: 'local',
 }
 

@@ -63,11 +63,21 @@ export class MatchesRepository {
         return row
     }
 
-    async setVersions(id: string, vacancyVersion: number, profileVersion: number) {
+    async setVersions(
+        id: string,
+        vacancy: {
+            version: number
+            promptVersion: number
+            formatVersion: number
+        },
+        profileVersion: number,
+    ) {
         await this.db
             .update(matchRuns)
             .set({
-                vacancyVersion,
+                vacancyVersion: vacancy.version,
+                vacancyPromptVersion: vacancy.promptVersion,
+                vacancyFormatVersion: vacancy.formatVersion,
                 profileVersion,
             })
             .where(eq(matchRuns.id, id))
@@ -183,5 +193,25 @@ export class MatchesRepository {
             .where(and(...where))
             .orderBy(desc(matchRuns.id))
             .limit(limit)
+    }
+
+    /** The newest run of each application, and runs by id (the match a CV or pack followed). */
+    async newestOf(userId: string, applicationIds: string[]): Promise<MatchRunRow[]> {
+        if (!applicationIds.length) return []
+        return this.db
+            .selectDistinctOn([
+                matchRuns.applicationId,
+            ])
+            .from(matchRuns)
+            .where(and(eq(matchRuns.userId, userId), inArray(matchRuns.applicationId, applicationIds)))
+            .orderBy(matchRuns.applicationId, desc(matchRuns.id))
+    }
+
+    async byIds(userId: string, ids: string[]): Promise<MatchRunRow[]> {
+        if (!ids.length) return []
+        return this.db
+            .select()
+            .from(matchRuns)
+            .where(and(eq(matchRuns.userId, userId), inArray(matchRuns.id, ids)))
     }
 }

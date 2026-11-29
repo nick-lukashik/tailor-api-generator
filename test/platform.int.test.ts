@@ -66,6 +66,7 @@ describe('health, OpenAPI, metrics', () => {
             '/api/v1/cvs/{id}/file',
             '/api/v1/cvs/{id}/preview.png',
             '/api/v1/cvs/{id}/text',
+            '/api/v1/internal/applications/readiness',
             '/api/v1/matches',
             '/api/v1/matches/latest',
             '/api/v1/matches/{id}',

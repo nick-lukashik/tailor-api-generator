@@ -3,6 +3,7 @@ import { buffer } from 'node:stream/consumers'
 import { Inject, Injectable, Logger } from '@nestjs/common'
 import type { ConfigType } from '@nestjs/config'
 import { z } from 'zod'
+import { ParserClient } from '../clients/parser.client.js'
 import { DB } from '../common/database/database.js'
 import { AppError, notFound } from '../common/http/app-error.js'
 import { uuidv7 } from '../common/ids.js'
@@ -10,6 +11,7 @@ import { cvConfig } from '../config/config.js'
 import type { CvRow, Db } from '../db/types.js'
 import { MatchesRepository } from '../match/matches.repository.js'
 import { FileStorage, StorageError } from '../storage/file-storage.js'
+import { cvStale, type ParserVersions } from '../versions/stale.js'
 import { CvJob } from './cv.job.js'
 import { CV_PROMPT_VERSION } from './cv.prompts.js'
 import { pdfPreview } from './cv-preview.js'
@@ -40,9 +42,10 @@ export class CvsService {
         private readonly matches: MatchesRepository,
         private readonly storage: FileStorage,
         private readonly job: CvJob,
+        private readonly parser: ParserClient,
     ) {}
 
-    toCv(row: CvRow): Cv {
+    toCv(row: CvRow, parser?: ParserVersions): Cv {
         return {
             id: row.id,
             applicationId: row.applicationId,
@@ -56,7 +59,15 @@ export class CvsService {
                 model: row.model,
                 profile: row.profileVersion,
                 vacancy: row.vacancyVersion,
+                vacancyParse:
+                    row.vacancyPromptVersion !== null && row.vacancyFormatVersion !== null
+                        ? {
+                              prompt: row.vacancyPromptVersion,
+                              format: row.vacancyFormatVersion,
+                          }
+                        : null,
             },
+            stale: cvStale(row, parser),
             title: row.title,
             inputs: row.inputs ?? null,
             report: row.report ?? null,
@@ -128,17 +139,18 @@ export class CvsService {
             await this.job.request(tx, created.id)
             return created
         })
-        return this.toCv(row)
+        return this.toCv(row, await this.parser.versions())
     }
 
     async get(userId: string, id: string): Promise<Cv> {
-        return this.toCv(await this.own(userId, id))
+        return this.toCv(await this.own(userId, id), await this.parser.versions())
     }
 
     async list(userId: string, query: CvListQuery) {
         const rows = await this.repository.list(userId, query, query.limit)
+        const parser = await this.parser.versions()
         return {
-            items: rows.map(row => this.toCv(row)),
+            items: rows.map(row => this.toCv(row, parser)),
         }
     }
 
@@ -153,7 +165,7 @@ export class CvsService {
             1,
         )
         if (!row) throw notFound('CV')
-        return this.toCv(row)
+        return this.toCv(row, await this.parser.versions())
     }
 
     /** The newest version of each application named: what a list of applications shows. */

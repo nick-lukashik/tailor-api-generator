@@ -1555,6 +1555,30 @@
           "quoteCheck": {
             "$ref": "#/components/schemas/QuoteCheck"
           },
+          "parse": {
+            "type": "object",
+            "properties": {
+              "promptVersion": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              "formatVersion": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              "stale": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "promptVersion",
+              "formatVersion",
+              "stale"
+            ],
+            "additionalProperties": false
+          },
           "applyForm": {
             "nullable": true,
             "allOf": [
@@ -1581,6 +1605,7 @@
           "document",
           "source",
           "quoteCheck",
+          "parse",
           "applyForm",
           "versions",
           "duplicates"

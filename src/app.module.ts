@@ -1,5 +1,6 @@
 import { Module } from '@nestjs/common'
 import type { ConfigType } from '@nestjs/config'
+import { InternalAuthModule } from '@nick-lukashik/auth/nest'
 import { AccessModule } from './access/access.module.js'
 import { DatabaseModule } from './common/database/database.module.js'
 import { HealthModule } from './common/health/health.module.js'
@@ -8,13 +9,14 @@ import { createLoggerModule } from './common/logging/logger.module.js'
 import { MessagingModule } from './common/messaging/messaging.module.js'
 import { eventsExchange } from './common/messaging/topology.js'
 import { MetricsModule } from './common/metrics/metrics.module.js'
-import { appConfig, dbConfig, rabbitConfig } from './config/config.js'
+import { appConfig, dbConfig, internalConfig, rabbitConfig } from './config/config.js'
 import { AppConfigModule } from './config/config.module.js'
 import { CvModule } from './cv/cv.module.js'
 import * as schema from './db/schema.js'
 import { GENERATOR_PRODUCER } from './match/match.events.js'
 import { MatchModule } from './match/match.module.js'
 import { PackModule } from './pack/pack.module.js'
+import { ReadinessModule } from './readiness/readiness.module.js'
 
 type App = ConfigType<typeof appConfig>
 
@@ -90,9 +92,16 @@ type App = ConfigType<typeof appConfig>
             }),
         }),
         AccessModule,
+        InternalAuthModule.forRootAsync({
+            inject: [
+                internalConfig.KEY,
+            ],
+            useFactory: (internal: ConfigType<typeof internalConfig>) => internal.token,
+        }),
         MatchModule,
         CvModule,
         PackModule,
+        ReadinessModule,
     ],
 })
 export class AppModule {}

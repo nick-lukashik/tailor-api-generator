@@ -50,6 +50,13 @@
       "when": 1795798210010,
       "tag": "0006_drop_legacy_cvs",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1795801166617,
+      "tag": "0007_vacancy_parse_versions",
+      "breakpoints": true
     }
   ]
 }

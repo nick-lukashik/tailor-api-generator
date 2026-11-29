@@ -110,6 +110,11 @@ export const card = (id: string, version = 1, document: Vacancy = vacancy()) => 
         company: document.company,
     },
     document,
+    parse: {
+        promptVersion: document.promptVersion,
+        formatVersion: document.formatVersion,
+        stale: false,
+    },
     applyForm: null,
 })
 

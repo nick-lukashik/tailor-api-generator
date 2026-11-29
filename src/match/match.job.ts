@@ -185,7 +185,15 @@ export class MatchJob implements OnModuleInit, OnApplicationBootstrap {
         const profile = await this.profiles.cvInput(run.userId, signal)
         const baseCv = baseCvOf(profile.document)
         const families = await this.parser.families(signal)
-        await this.repository.setVersions(run.id, card.vacancy.version, profile.version)
+        await this.repository.setVersions(
+            run.id,
+            {
+                version: card.vacancy.version,
+                promptVersion: card.document.promptVersion,
+                formatVersion: card.document.formatVersion,
+            },
+            profile.version,
+        )
 
         const reusable = run.allowReuse
             ? await this.repository.findReusable(run, card.vacancy.version, profile.version)

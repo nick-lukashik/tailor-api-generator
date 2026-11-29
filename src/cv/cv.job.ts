@@ -244,6 +244,8 @@ export class CvJob implements OnModuleInit, OnApplicationBootstrap {
         })
         await this.repository.setInputs(row.id, {
             vacancyVersion: card.vacancy.version,
+            vacancyPromptVersion: card.document.promptVersion,
+            vacancyFormatVersion: card.document.formatVersion,
             profileVersion: profile.version,
             inputs: inputsOf(plan, match),
             title: plan.title,
