@@ -1,4 +1,4 @@
-import type { ProfileDocument } from '../profile/profile.schemas.js'
+import type { ProfileDocument } from '../contracts/upstream.js'
 import type { FamilyIndex, FamilyTechnology } from '../vacancy/families.js'
 import type { TailoredJob, VariantName, Variants } from './compose.js'
 import { variantNames } from './compose.js'

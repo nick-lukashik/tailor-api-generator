@@ -6,7 +6,7 @@ import { z } from 'zod'
 import { CatalogClient } from '../clients/catalog.client.js'
 import { UpstreamError } from '../clients/internal-client.js'
 import { ParserClient } from '../clients/parser.client.js'
-import { ProfileClient } from '../clients/profile.client.js'
+import { baseCvOf, ProfileClient } from '../clients/profile.client.js'
 import { DB } from '../common/database/database.js'
 import { PG_BOSS } from '../common/jobs/jobs.module.js'
 import { enqueueEvent } from '../common/messaging/outbox.js'
@@ -182,11 +182,9 @@ export class MatchJob implements OnModuleInit, OnApplicationBootstrap {
 
     private async match(run: MatchRunRow, signal: AbortSignal): Promise<Outcome> {
         const card = await this.catalog.card(run.vacancyId, signal)
-        const profile = await this.profiles.profile(run.userId, signal)
-        const baseCv = await this.profiles.baseCv(run.userId, signal)
+        const profile = await this.profiles.cvInput(run.userId, signal)
+        const baseCv = baseCvOf(profile.document)
         const families = await this.parser.families(signal)
-        // A save between the two reads: the next try reads both again.
-        if (baseCv.version !== profile.version) throw new Retry('profile_changed')
         await this.repository.setVersions(run.id, card.vacancy.version, profile.version)
 
         const reusable = run.allowReuse

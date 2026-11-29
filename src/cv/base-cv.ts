@@ -1,4 +1,4 @@
-import type { ProfileDocument } from '../profile/profile.schemas.js'
+import type { ProfileDocument } from '../contracts/upstream.js'
 
 /*
  * The base CV a person built (D-162): every tailored CV starts from it and a
@@ -43,11 +43,14 @@ const itemKey = (value: string) => value.trim().toLowerCase()
 
 export function cvBase(profile: ProfileDocument): CvBase {
     const base = profile.baseCv
-    const paragraphs = base.summary
-        .split(/\n\s*\n/)
-        .map(item => item.replace(/\s+/g, ' ').trim())
-        .filter(Boolean)
-        .slice(0, SUMMARY_PARAGRAPHS)
+    // The profile resolves an empty base CV to its own selection (`selection: profile`): then the profile's parts.
+    const built = base.selection === 'baseCv'
+    const paragraphs = built
+        ? base.summary
+              .map(item => item.replace(/\s+/g, ' ').trim())
+              .filter(Boolean)
+              .slice(0, SUMMARY_PARAGRAPHS)
+        : []
     const summary = paragraphs.length
         ? paragraphs.map((text, index) => ({
               id: `base-${index + 1}`,
@@ -79,18 +82,26 @@ export function cvBase(profile: ProfileDocument): CvBase {
             ),
         ),
     )
-    const rows = base.skillRows.length
-        ? base.skillRows.map(row => ({
-              label: row.label,
-              items: row.items.map(name => ({
-                  name,
-                  aliases: profileItems.get(itemKey(name))?.aliases ?? [],
-                  core: profileItems.get(itemKey(name))?.core ?? false,
-              })),
-          }))
-        : profile.skills
+    const rows =
+        built && base.skillRows.length
+            ? base.skillRows.map(row => ({
+                  label: row.label,
+                  items: row.items.map(name => ({
+                      name,
+                      aliases: profileItems.get(itemKey(name))?.aliases ?? [],
+                      core: profileItems.get(itemKey(name))?.core ?? false,
+                  })),
+              }))
+            : profile.skills
     const employments = new Set(profile.employments.map(item => item.id))
-    const picked = base.employments.filter(item => employments.has(item.employmentId))
+    const picked = built
+        ? base.employments
+              .filter(item => employments.has(item.employmentId))
+              .map(item => ({
+                  employmentId: item.employmentId,
+                  caseIds: item.cases.map(entry => entry.id),
+              }))
+        : []
     return {
         title: base.title.trim() || profileHeadline(profile),
         stackLine: base.stackLine.trim() || profile.career.stackLine,

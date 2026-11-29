@@ -1,6 +1,5 @@
-import type { ProfileDocument } from '../clients/profile.client.js'
+import type { ProfileDocument, Vacancy } from '../contracts/upstream.js'
 import type { SkillFamily } from '../vacancy/families.js'
-import type { Vacancy } from '../vacancy/vacancy-format.js'
 
 /**
  * The prompt of a match (version 2: every closing case is cited, `check` flags, D-146, D-147; version 3: families of

@@ -2,188 +2,92 @@ import { Inject, Injectable } from '@nestjs/common'
 import type { ConfigType } from '@nestjs/config'
 import { z } from 'zod'
 import { profileConfig } from '../config/config.js'
-import { profileDocumentSchema as fullDocumentSchema } from '../profile/profile.schemas.js'
+import type { CvInput } from '../contracts/upstream.js'
 import { internalGet, ping, UpstreamError } from './internal-client.js'
 
-const text = z.string()
-const named = z.looseObject({
-    name: text,
-})
-
 /**
- * The part of the profile document matching reads. Loose: the profile has
- * more, and its own schema is tailor-api-profile's.
+ * The fields of the CV input this service's own logic relies on, checked at
+ * run time (ids that cross-reference, the version, the base CV's shape); the
+ * rest is typed by tailor-api-profile's contract (`contracts/profile.openapi.json`).
  */
-export const profileDocumentSchema = z.looseObject({
-    career: z
-        .looseObject({
-            headline: text.optional(),
-            careerStartYear: z.number().int().nullable().optional(),
-        })
-        .optional(),
+const cvInputFieldsSchema = z.looseObject({
+    profileVersion: z.number().int(),
     employments: z.array(
         z.looseObject({
-            id: text,
-            company: z.union([
-                text,
-                named,
-            ]),
-            title: text,
-            start: text.nullable().optional(),
-            end: text.nullable().optional(),
+            id: z.string(),
         }),
     ),
     cases: z.array(
         z.looseObject({
-            id: text,
-            employmentId: text,
-            title: text,
-            primaryTheme: text.optional(),
-            technologies: z.array(text).default([]),
-            capabilities: z
-                .array(
-                    z.union([
-                        text,
-                        named,
-                    ]),
-                )
-                .default([]),
-            keyClaims: z
-                .array(
-                    z.union([
-                        text,
-                        z.looseObject({
-                            text,
-                        }),
-                    ]),
-                )
-                .default([]),
-            metricClaims: z
-                .array(
-                    z.union([
-                        text,
-                        z.looseObject({
-                            text,
-                        }),
-                    ]),
-                )
-                .default([]),
-            active: z.boolean().default(true),
+            id: z.string(),
+            employmentId: z.string(),
+            active: z.boolean(),
+            technologies: z.array(z.string()),
         }),
     ),
-    skills: z
-        .array(
+    skills: z.array(
+        z.looseObject({
+            label: z.string(),
+            items: z.array(z.looseObject({})),
+        }),
+    ),
+    baseCv: z.looseObject({
+        employments: z.array(
             z.looseObject({
-                label: text,
-                items: z.array(
+                employmentId: z.string(),
+                cases: z.array(
                     z.looseObject({
-                        name: text,
-                        aliases: z.array(text).default([]),
+                        id: z.string(),
                     }),
                 ),
             }),
-        )
-        .default([]),
-    languages: z
-        .array(
-            z.looseObject({
-                name: text.optional(),
-                code: text.optional(),
-                level: text.optional(),
-            }),
-        )
-        .default([]),
-    applicationFacts: z
-        .looseObject({
-            workFormats: z.array(text).default([]),
-            relocation: z
-                .looseObject({
-                    willing: z.boolean().default(false),
-                    destinations: z.array(text).default([]),
-                })
-                .optional(),
-            salary: z
-                .array(
-                    z.looseObject({
-                        amount: z.number(),
-                        currency: text,
-                        period: text,
-                    }),
-                )
-                .default([]),
-            workAuthorization: z
-                .looseObject({
-                    needsSponsorship: z.boolean().optional(),
-                })
-                .optional(),
-        })
-        .optional(),
+        ),
+        skillRows: z.array(z.looseObject({})),
+    }),
+    cvRules: z.looseObject({}),
+    settings: z.looseObject({
+        maxPages: z.number().int(),
+    }),
 })
-export type ProfileDocument = z.output<typeof profileDocumentSchema>
 
-const profileSchema = z.object({
-    version: z.number().int(),
-    document: profileDocumentSchema,
+export type Profile = {
+    version: number
+    document: CvInput
+}
+
+/** What the base CV prints, for matching: its cases and its rows (D-146, D-162). */
+export type BaseCv = {
+    caseIds: string[]
+    skillRows: {
+        label: string
+        items: string[]
+    }[]
+}
+
+export const baseCvOf = (input: CvInput): BaseCv => ({
+    caseIds: input.baseCv.employments.flatMap(employment => employment.cases.map(item => item.id)),
+    skillRows: input.baseCv.skillRows,
 })
-export type Profile = z.output<typeof profileSchema>
 
-const fullProfileSchema = z.object({
-    version: z.number().int(),
-    document: fullDocumentSchema,
-})
-export type FullProfile = z.output<typeof fullProfileSchema>
-
-/** `GET /api/v1/internal/profiles/:userId/base-cv`: what the base CV prints, the same for every vacancy (D-161). */
-const baseCvSchema = z.object({
-    version: z.number().int(),
-    employments: z.array(
-        z.looseObject({
-            id: text,
-            company: text,
-            title: text,
-            caseIds: z.array(text),
-        }),
-    ),
-    caseIds: z.array(text),
-    skillRows: z.array(
-        z.looseObject({
-            label: text,
-            items: z.array(text),
-        }),
-    ),
-})
-export type BaseCv = z.output<typeof baseCvSchema>
-
-/** Profiles are owned by tailor-api-profile and asked from it with its service token. */
+/** Profiles are owned by tailor-api-profile: this service reads only its CV input, with its service token. */
 @Injectable()
 export class ProfileClient {
     constructor(@Inject(profileConfig.KEY) private readonly config: ConfigType<typeof profileConfig>) {}
 
-    async profile(userId: string, signal?: AbortSignal): Promise<Profile> {
-        const body = await internalGet('profile', this.config, `/profiles/${encodeURIComponent(userId)}`, signal)
-        const profile = profileSchema.safeParse(body)
-        if (!profile.success) throw new UpstreamError('profile_bad_response', false)
-        return profile.data
-    }
-
-    /** The current profile with its whole document, for the CV: parsed by its own schema (`profile.schemas.ts`). */
-    async document(userId: string, signal?: AbortSignal): Promise<FullProfile> {
-        const body = await internalGet('profile', this.config, `/profiles/${encodeURIComponent(userId)}`, signal)
-        const profile = fullProfileSchema.safeParse(body)
-        if (!profile.success) throw new UpstreamError('profile_bad_response', false)
-        return profile.data
-    }
-
-    async baseCv(userId: string, signal?: AbortSignal): Promise<BaseCv> {
+    /** `GET /api/v1/internal/profiles/:userId/cv-input`: everything matching, the CV and the materials read. */
+    async cvInput(userId: string, signal?: AbortSignal): Promise<Profile> {
         const body = await internalGet(
             'profile',
             this.config,
-            `/profiles/${encodeURIComponent(userId)}/base-cv`,
+            `/profiles/${encodeURIComponent(userId)}/cv-input`,
             signal,
         )
-        const cv = baseCvSchema.safeParse(body)
-        if (!cv.success) throw new UpstreamError('profile_bad_response', false)
-        return cv.data
+        if (!cvInputFieldsSchema.safeParse(body).success) throw new UpstreamError('profile_bad_response', false)
+        const document = body as CvInput
+        return {
+            version: document.profileVersion,
+            document,
+        }
     }
 
     ping(): Promise<void> {

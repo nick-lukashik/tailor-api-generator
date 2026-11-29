@@ -37,7 +37,7 @@ pnpm verify          # lint + typecheck + build + test (Docker, or TEST_DATABASE
 ## How a match is made
 
 1. `POST /api/v1/matches { vacancyId, applicationId?, force? }` or `tracker.application.created.v1` makes a run (`queued`) and its job `generator.match`, in one transaction; a run of the same person and vacancy under way is returned instead of a second one.
-2. The job asks the catalog for the vacancy (`GET /api/v1/internal/vacancies/:id`), the profile for the document (`GET /api/v1/internal/profiles/:userId`) and for its base CV (`.../base-cv`: one for every vacancy, D-161). A profile saved between the two reads is a retry.
+2. The job asks the catalog for the vacancy (`GET /api/v1/internal/vacancies/:id`), the profile for the CV input (`GET /api/v1/internal/profiles/:userId/cv-input`: the sections, the base CV resolved with its cases, the CV rules; one read, one version), and the parser for the families of technologies (D-164).
 3. A finished match of the same profile version, vacancy version, prompt and model gives its answer (`reusedFrom`), unless `force`. Otherwise one call: `POST /api/v1/jobs` of the gateway with the JSON Schema of `modelMatchSchema` (`metadata.purpose: vacancy-match`), polled as the parser does (9 min per run, 5 retries). The model sees the vacancy and the work cases, skills, languages and application facts; never the person's name, contacts or letters.
 4. Code (`src/match/evaluate.ts`, pure):
     - every requirement must be answered, or the run fails with `llm_incomplete`;
@@ -52,7 +52,7 @@ pnpm verify          # lint + typecheck + build + test (Docker, or TEST_DATABASE
 ## How a CV is made
 
 1. `POST /api/v1/cvs { applicationId, vacancyId, matchId? }` makes version N+1 of the application's CV (`queued`) and its job `generator.cv`, in one transaction; a version under way is returned instead of a second one. It follows the newest succeeded match of the vacancy (or the one named): 409 `reason: match_missing` without one.
-2. The job reads the match (this service), the vacancy (the catalog's card) and the person's current profile with its whole document.
+2. The job reads the match (this service), the vacancy (the catalog's card) and the person's current CV input (`/cv-input` of the profile).
 3. Code plans the CV (`src/cv/cv-plan.ts`, pure), and the plan is stored as `inputs`:
     - it starts from the base CV the person built (`baseCv`, D-162; `base-cv.ts`): its title, stack line, summary, skill rows and the cases per employment; each part falls back to the profile while the person has not built it;
     - requirements are the vacancy's, and the cases closing each are the match's: every case it cites (D-146), a `partial` one at half weight (`analysisFromMatch`);

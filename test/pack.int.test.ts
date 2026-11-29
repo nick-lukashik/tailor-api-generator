@@ -3,6 +3,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { uuidv7 } from '../src/common/ids.js'
 import { cvs } from '../src/db/schema.js'
 import { packReadyV1 } from '../src/pack/pack.events.js'
+import { cvInput } from './fixtures/cv-input.js'
 import { aiProfile } from './fixtures/cv-profile.js'
 import { card } from './fixtures/match.js'
 import { eventually, OWNER, startApp, type TestApp } from './harness.js'
@@ -134,10 +135,7 @@ describe('packs', () => {
                 tags: [],
             },
         ]
-        t.profile.put(`/profiles/${OWNER}`, {
-            version: 7,
-            document: profile,
-        })
+        t.profile.put(`/profiles/${OWNER}/cv-input`, cvInput(profile, 7))
         const cvId = uuidv7()
         await t.db.insert(cvs).values({
             id: cvId,

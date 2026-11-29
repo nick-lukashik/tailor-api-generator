@@ -1,7 +1,5 @@
-import type { ProfileDocument } from '../profile/profile.schemas.js'
+import type { ApplyField, ProfileDocument, Vacancy } from '../contracts/upstream.js'
 import type { CvDocument } from '../tex/cv-document.js'
-import type { ApplyField } from '../vacancy/apply-form.js'
-import type { Vacancy } from '../vacancy/vacancy-format.js'
 import { CV_LINK, type PackLanguage } from './pack-format.js'
 
 /**

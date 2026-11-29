@@ -2,18 +2,18 @@ import { Inject, Injectable, Logger } from '@nestjs/common'
 import type { ConfigType } from '@nestjs/config'
 import { z } from 'zod'
 import { parserConfig } from '../config/config.js'
+import type { SkillFamilies } from '../contracts/upstream.js'
 import { internalGet, ping, UpstreamError } from './internal-client.js'
 
-/** What this service reads of `GET /api/v1/internal/skill-families` of tailor-api-parser. */
-const familiesSchema = z.object({
+/** The fields of `GET /api/v1/internal/skill-families` of tailor-api-parser this service reads, checked at run time. */
+const familiesSchema = z.looseObject({
     families: z.array(
-        z.object({
+        z.looseObject({
             id: z.string(),
             terms: z.array(z.string()),
         }),
     ),
 })
-export type SkillFamilies = z.output<typeof familiesSchema>['families']
 
 /** How long the families are kept: they change only with a migration or a person's edit of the dictionary. */
 const CACHE_MS = 5 * 60_000

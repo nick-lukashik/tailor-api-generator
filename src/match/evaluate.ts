@@ -1,6 +1,6 @@
-import type { BaseCv, ProfileDocument } from '../clients/profile.client.js'
+import type { BaseCv } from '../clients/profile.client.js'
+import type { ProfileDocument, Vacancy } from '../contracts/upstream.js'
 import { FamilyIndex } from '../vacancy/families.js'
-import type { Vacancy } from '../vacancy/vacancy-format.js'
 import {
     type Coverage,
     type Fit,
@@ -328,7 +328,8 @@ export function evaluate({ answer, vacancy, profile, baseCv, families }: MatchIn
     const formats = facts?.workFormats ?? []
     if (
         (vacancy.remote === 'onsite' || vacancy.remote === 'hybrid')
-        && !formats.includes(vacancy.remote)
+        // The posting says onsite, the profile says office for the same work format.
+        && !formats.includes(vacancy.remote === 'onsite' ? 'office' : vacancy.remote)
         && !(facts?.relocation?.willing ?? false)
     )
         redFlags.push({

@@ -1,4 +1,4 @@
-import type { ProfileDocument } from '../profile/profile.schemas.js'
+import type { ProfileDocument } from '../contracts/upstream.js'
 
 /*
  * The skill rows of a tailored CV (02_ADAPTATION_WORKFLOW §11, Work Finder's

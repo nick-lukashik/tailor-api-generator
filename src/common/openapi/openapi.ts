@@ -33,6 +33,18 @@ export const ApiErrors = (...statuses: (400 | 401 | 403 | 404 | 409 | 413 | 422 
         ),
     )
 
+/** The OpenAPI document of the app's routes (the prefix and versioning set before). */
+export function createOpenApiDocument(
+    app: INestApplication,
+    options: {
+        title: string
+        version: string
+    },
+) {
+    const config = new DocumentBuilder().setTitle(options.title).setVersion(options.version).addBearerAuth().build()
+    return SwaggerModule.createDocument(app, config)
+}
+
 /**
  * OpenAPI generated from the Zod schemas on the routes: JSON at
  * `/openapi.json` always, Swagger UI at `/docs` only when `ui` is true.
@@ -45,8 +57,7 @@ export function setupOpenApi(
         ui: boolean
     },
 ) {
-    const config = new DocumentBuilder().setTitle(options.title).setVersion(options.version).addBearerAuth().build()
-    const document = SwaggerModule.createDocument(app, config)
+    const document = createOpenApiDocument(app, options)
     SwaggerModule.setup('docs', app, document, {
         ui: options.ui,
         raw: [

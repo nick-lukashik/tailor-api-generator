@@ -1,5 +1,5 @@
 import type { ErrorDetail } from '../common/http/app-error.js'
-import type { ProfileDocument } from '../profile/profile.schemas.js'
+import type { ProfileDocument } from '../contracts/upstream.js'
 import { type CvDocument, cvDocumentSchema } from '../tex/cv-document.js'
 import { cvBase } from './base-cv.js'
 

@@ -11,6 +11,8 @@
 - `pnpm test:unit` (no Docker), `pnpm test:int` (Postgres and RabbitMQ in Testcontainers, or the ones at `TEST_DATABASE_URL` and `TEST_RABBITMQ_URL`; tables are truncated and the consumer's queues purged). Tests only through `vitest run`, never watch.
 - `pnpm db:generate --name <what_it_changes>`: an SQL migration from `src/db/schema.ts`; read the generated SQL.
 - `pnpm messaging:replay-dlq <queue> [--limit N]`: dead letters back to their queue.
+- `pnpm openapi:write`: writes `openapi.json` (the contract the gateway copies) from the code, with no database or broker; a unit test fails while the committed file differs (D-180). Run it after any change to a route or a schema of the API.
+- `pnpm contracts:pull [profile|catalog|parser]`: the upstreams' OpenAPI snapshots in `contracts/<service>.openapi.json` and their types in `src/contracts/<service>.d.ts`, from `../tailor-api-<service>/openapi.json` or `$CONTRACT_<SERVICE>_URL`; commit both, never edit them.
 - `pnpm format`: Biome with fixes.
 
 ## Structure
@@ -20,13 +22,13 @@
 - `src/common/`: infrastructure without business logic, from `nest-example`: `http`, `database`, `health`, `metrics`, `logging`, `openapi`, `context`, `messaging`, `jobs` (pg-boss). `ids.ts`: UUID v7 made in code.
 - `src/request-budget.ts`, `src/access/`: copied from `tailor-api-profile`.
 - `src/db/`: Drizzle schema, types, `migrate.ts`; `drizzle/`: SQL migrations and `meta/` (generated).
-- `src/vacancy/`: a copy of the parser's `vacancy-format.ts`; keep it equal.
-- `src/clients/`: the internal routes of the catalog (the card), the profile (the document, the base CV) and the parser (the families of technologies, D-164). `src/vacancy/families.ts`: the families, pure.
+- `src/contracts/upstream.ts`: the types this service uses of the profile (`CvInput`), the catalog (`VacancyCard`, the parser's `Vacancy`) and the parser (`SkillFamilies`), from the generated `src/contracts/*.d.ts`. No copy of another service's schemas (D-180); a client checks at run time only the fields its logic relies on. `src/vacancy/families.ts`: the families of technologies, pure.
+- `src/clients/`: the internal routes of the catalog (the card), the profile (`/cv-input`: everything matching, the CV and the materials read) and the parser (the families of technologies, D-164).
 - `src/llm/`: the gateway's jobs client, as in tailor-api-parser.
 - `src/match/`: `match-format.ts` (the model's answer, the result), `match.prompt.ts`, `evaluate.ts` (the code checks, pure), `match.job.ts`, `matches.repository.ts`, `matches.service.ts`, `matches.controller.ts`, `matches.schemas.ts`, `application-created.consumer.ts`, `match.events.ts`.
 - `src/cv/`: the tailored CV. Pure: `cv-plan.ts` (plan and content), `base-cv.ts` (the base CV with its fallbacks), `analysis.ts` (the match as the analysis, ranking, quotas), `title.ts`, `skills.ts`, `compose.ts`, `fitting.ts`, `tailored-cv.ts`, `substitutions.ts` (same-family technologies, D-164), `general-cv.ts`, `master-cv.ts`, `cv-file-name.ts` (ported from the old tailor-api); `cv.prompts.ts` and `cv-generation.schemas.ts` (the one model call); `cv.job.ts`, `cvs.repository.ts`, `cvs.service.ts`, `cvs.controller.ts` (with the public link), `cvs.schemas.ts`, `cv-inputs.ts`, `cv.events.ts`, `cv-preview.ts` (page 1 as a PNG with poppler's `pdftoppm`, in the image), `cv-text.ts`.
-- `src/pack/`: the pack. Pure: `form.ts` (the apply form by code: contacts, facts, the answers bank), `pack-texts.ts` (finishing, the claim check's outcome), `pack.prompt.ts`, `pack-format.ts`, `letter-pdf.ts` (the cover letter as a PDF with pdf-lib and `assets/fonts`); `pack.job.ts`, `packs.repository.ts`, `packs.service.ts`, `packs.controller.ts`, `packs.schemas.ts`, `pack.events.ts`. `src/vacancy/apply-form.ts`: a copy of the parser's; keep it equal.
-- `src/tex/`: tailor-tex's client (build slots on this side, D-133) and a copy of its `CvDocument`. `src/storage/`: `FileStorage` with `S3Storage` (R2) and `LocalStorage`. `src/profile/profile.schemas.ts`: a copy of tailor-api-profile's document schema; keep it equal.
+- `src/pack/`: the pack. Pure: `form.ts` (the apply form by code: contacts, facts, the answers bank), `pack-texts.ts` (finishing, the claim check's outcome), `pack.prompt.ts`, `pack-format.ts`, `letter-pdf.ts` (the cover letter as a PDF with pdf-lib and `assets/fonts`); `pack.job.ts`, `packs.repository.ts`, `packs.service.ts`, `packs.controller.ts`, `packs.schemas.ts`, `pack.events.ts`.
+- `src/tex/`: tailor-tex's client (build slots on this side, D-133) and a copy of its `CvDocument`. `src/storage/`: `FileStorage` with `S3Storage` (R2) and `LocalStorage`.
 - `test/`: integration tests; `stand-ins.ts` (the internal routes, the gateway's jobs), `fixtures/match.ts` (invented data).
 
 ## Conventions

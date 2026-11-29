@@ -174,7 +174,7 @@ export class PacksService {
         const pack = this.toPack(await this.own(userId, id))
         const text = pack.content?.texts.coverLetter.text.trim()
         if (!text) throw notFound('Cover letter')
-        const { document } = await this.profiles.document(userId)
+        const { document } = await this.profiles.cvInput(userId)
         const language = pack.content?.language ?? 'en'
         const name = document.person.names.find(item => item.locale === language) ?? document.person.names[0]
         const fullName = name ? `${name.firstName} ${name.lastName}`.trim() : ''

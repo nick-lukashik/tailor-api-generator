@@ -2,7 +2,8 @@ import { sql } from 'drizzle-orm'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { uuidv7 } from '../src/common/ids.js'
 import { applicationCreatedV1 } from '../src/match/match.events.js'
-import { baseCv, card, modelAnswer, profileDocument, vacancy } from './fixtures/match.js'
+import { cvInput } from './fixtures/cv-input.js'
+import { card, modelAnswer, profileDocument, vacancy } from './fixtures/match.js'
 import { eventually, OWNER, startApp, type TestApp } from './harness.js'
 
 const STRANGER = '019a5f00-0000-7000-8000-00000000b002'
@@ -27,11 +28,7 @@ describe('matching', () => {
     const given = (document = vacancy(), version = 5) => {
         const id = uuidv7()
         t.catalog.put(`/vacancies/${id}`, card(id, 2, document))
-        t.profile.put(`/profiles/${OWNER}`, {
-            version,
-            document: profileDocument(),
-        })
-        t.profile.put(`/profiles/${OWNER}/base-cv`, baseCv(version))
+        t.profile.put(`/profiles/${OWNER}/cv-input`, cvInput(profileDocument(), version))
         return id
     }
     const finished = (id: string) =>
@@ -186,8 +183,9 @@ describe('matching', () => {
             ).body.id,
         )
         expect(match.result.baseCv.coversMusts).toBe(true)
-        expect(t.profile.calls).toContain(`/api/v1/internal/profiles/${OWNER}/base-cv`)
-        expect(t.profile.calls.some(call => call.includes('withAi'))).toBe(false)
+        // One read of the profile: its CV input, the base CV in it (5.5).
+        expect(t.profile.calls).toContain(`/api/v1/internal/profiles/${OWNER}/cv-input`)
+        expect(t.profile.calls.some(call => call.endsWith('/base-cv') || call.endsWith(OWNER))).toBe(false)
     })
 
     it('fails an answer that leaves a requirement out, and drops case ids that do not exist', async () => {

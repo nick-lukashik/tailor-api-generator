@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest'
-import type { BaseCv, ProfileDocument } from '../clients/profile.client.js'
+import { cvInput } from '../../test/fixtures/cv-input.js'
+import type { BaseCv } from '../clients/profile.client.js'
+import type { ProfileDocument, Vacancy } from '../contracts/upstream.js'
 import { FamilyIndex } from '../vacancy/families.js'
-import type { Vacancy } from '../vacancy/vacancy-format.js'
 import { evaluate, MatchIncomplete, techKey } from './evaluate.js'
 import type { ModelMatch } from './match-format.js'
 
@@ -103,7 +104,7 @@ const vacancy = (overrides: Partial<Vacancy> = {}): Vacancy =>
         ...overrides,
     }) as Vacancy
 
-const profile: ProfileDocument = {
+const profile: ProfileDocument = cvInput({
     employments: [
         {
             id: 'acme',
@@ -180,11 +181,9 @@ const profile: ProfileDocument = {
             },
         ],
     },
-}
+})
 
 const baseCv: BaseCv = {
-    version: 5,
-    employments: [],
     caseIds: [
         'C1',
         'C2',
@@ -372,10 +371,12 @@ describe('evaluate', () => {
                             {
                                 name: 'OAuth 2.0',
                                 aliases: [],
+                                core: false,
                             },
                             {
                                 name: 'TypeScript',
                                 aliases: [],
+                                core: false,
                             },
                         ],
                     },
