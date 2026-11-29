@@ -62,6 +62,7 @@ export const llmConfig = registerAs('llm', () => ({
 
 export const matchConfig = registerAs('match', () => ({
     onApplicationCreated: env().MATCH_ON_APPLICATION_CREATED,
+    cvOnApplicationMatch: env().CV_ON_APPLICATION_MATCH,
 }))
 
 export const cvConfig = registerAs('cv', () => ({

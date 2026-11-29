@@ -60,6 +60,8 @@ export const envSchema = baseEnvSchema
         LLM_MATCH_EFFORT: z.string().min(1).max(20).default('medium'),
         /** Whether a new application (`tracker.application.created.v1`) is matched at once. */
         MATCH_ON_APPLICATION_CREATED: z.stringbool().default(true),
+        /** Whether a succeeded match of an application with no CV yet starts its first CV (`generator.cv-for-application`). */
+        CV_ON_APPLICATION_MATCH: z.stringbool().default(false),
         /** The model that writes a tailored CV (bullets and summary) and its effort. */
         LLM_CV_MODEL: z.string().min(1).max(100).default('claude-sonnet-5-5'),
         LLM_CV_EFFORT: z.string().min(1).max(20).default('low'),

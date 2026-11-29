@@ -36,6 +36,18 @@ export class CvsRepository {
         return row
     }
 
+    /** Whether the application has any version, whatever its status. */
+    async exists(tx: Executor, applicationId: string): Promise<boolean> {
+        const [row] = await tx
+            .select({
+                id: cvs.id,
+            })
+            .from(cvs)
+            .where(eq(cvs.applicationId, applicationId))
+            .limit(1)
+        return row !== undefined
+    }
+
     async nextVersion(tx: Tx, applicationId: string): Promise<number> {
         const [row] = await tx
             .select({

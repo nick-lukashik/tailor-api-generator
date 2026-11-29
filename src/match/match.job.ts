@@ -1,4 +1,5 @@
 import { Inject, Injectable, Logger, type OnApplicationBootstrap, type OnModuleInit } from '@nestjs/common'
+import type { ConfigType } from '@nestjs/config'
 import type { Counter } from '@prometheus-io/client'
 import { sql } from 'drizzle-orm'
 import { fromDrizzle, type JobWithMetadata, PgBoss } from 'pg-boss'
@@ -12,6 +13,8 @@ import { PG_BOSS } from '../common/jobs/jobs.module.js'
 import { enqueueEvent } from '../common/messaging/outbox.js'
 import { OutboxRelay } from '../common/messaging/outbox-relay.js'
 import { Metrics } from '../common/metrics/metrics.js'
+import { matchConfig } from '../config/config.js'
+import { CV_FOR_APPLICATION_QUEUE, type CvForApplicationPayload } from '../cv/cv-for-application.queue.js'
 import type { Db, MatchRunRow, Tx } from '../db/types.js'
 import { LlmGatewayClient } from '../llm/llm-gateway.client.js'
 import { classifyJobError, LlmCallError, readCompletion } from '../llm/llm-gateway.js'
@@ -66,7 +69,9 @@ const sleep = (ms: number, signal: AbortSignal) =>
  * person's current profile and the base CV that vacancy gets (tailor-api-
  * profile), one model call through the gateway's jobs (or none, when a match
  * of the same versions exists), then the code checks (`evaluate`). The result
- * and `generator.match.ready.v1` are stored in one transaction.
+ * and `generator.match.ready.v1` are stored in one transaction, with
+ * `generator.cv-for-application` for a match of an application when
+ * `CV_ON_APPLICATION_MATCH` is on.
  */
 @Injectable()
 export class MatchJob implements OnModuleInit, OnApplicationBootstrap {
@@ -76,6 +81,7 @@ export class MatchJob implements OnModuleInit, OnApplicationBootstrap {
     constructor(
         @Inject(PG_BOSS) private readonly boss: PgBoss,
         @Inject(DB) private readonly db: Db,
+        @Inject(matchConfig.KEY) private readonly config: ConfigType<typeof matchConfig>,
         private readonly repository: MatchesRepository,
         private readonly catalog: CatalogClient,
         private readonly profiles: ProfileClient,
@@ -240,6 +246,17 @@ export class MatchJob implements OnModuleInit, OnApplicationBootstrap {
                     },
                 }),
             )
+            if (this.config.cvOnApplicationMatch && run.applicationId) {
+                const cv: CvForApplicationPayload = {
+                    userId: run.userId,
+                    applicationId: run.applicationId,
+                    vacancyId: run.vacancyId,
+                    matchId: run.id,
+                }
+                await this.boss.send(CV_FOR_APPLICATION_QUEUE, cv, {
+                    db: fromDrizzle(tx, sql),
+                })
+            }
             return true
         })
         if (saved) this.relay.kick()
