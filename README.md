@@ -32,6 +32,7 @@ pnpm verify          # lint + typecheck + build + test (Docker, or TEST_DATABASE
 | `R2_ENDPOINT`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_BUCKET`, `R2_PREFIX`                     | none (secrets, required for `s3`), `nl-files-prod`, `tailor/` | R2's S3 API, as the old tailor-api had it                                                                |
 | `CV_PUBLIC_URL`                                                                                         | `https://cv.nick-lukashik.com`                                | the base of public CV links                                                                              |
 | `MATCH_ON_APPLICATION_CREATED`                                                                          | `true`                                                        | match every new application of the tracker at once (one model call each); `false` records the event only |
+| `CV_ON_APPLICATION_MATCH`                                                                               | `false`                                                       | a succeeded match of an application with no CV yet starts its first CV (`generator.cv-for-application`)  |
 | `NODE_ENV`, `PORT`, `LOG_LEVEL`, `APP_VERSION`, `METRICS_PORT`, `TRUST_PROXY_HOPS`, `SHUTDOWN_DELAY_MS` | as in nest-starter                                            | `PORT` 4006 locally                                                                                      |
 
 ## How a match is made
@@ -47,7 +48,7 @@ pnpm verify          # lint + typecheck + build + test (Docker, or TEST_DATABASE
     - the base CV covers the musts when each non-soft must is closed by a case the base CV prints, or the base CV names every technology it asks for (one of each group), and the base CV names every required technology (D-146); the model cites every case that closes a requirement;
     - red flags: onsite or hybrid work for a remote-only person without relocation, and pay below the minimum, are found by code, and an unstated work mode is a `check`; the model adds its own (`check` when the posting is only unclear, D-147);
     - the group: D for a red flag that rules the posting out (`office`, `salary`, `profession`, `location`), C for a Python primary technology, A when the base CV covers the musts and there are no red flags but `check`, else B. The model's own group stays next to it.
-5. The result and `generator.match.ready.v1` commit together.
+5. The result and `generator.match.ready.v1` commit together; with `CV_ON_APPLICATION_MATCH=true` a match of an application also queues `generator.cv-for-application` in that transaction (step 1 of "How a CV is made").
 
 ## Built by older rules (D-175)
 
@@ -58,6 +59,7 @@ Every match, CV and materials pack records what it was built with: its prompt (a
 ## How a CV is made
 
 1. `POST /api/v1/cvs { applicationId, vacancyId, matchId? }` makes version N+1 of the application's CV (`queued`) and its job `generator.cv`, in one transaction; a version under way is returned instead of a second one. It follows the newest succeeded match of the vacancy (or the one named): 409 `reason: match_missing` without one.
+   With `CV_ON_APPLICATION_MATCH=true` the job `generator.cv-for-application { userId, applicationId, vacancyId, matchId }`, queued by a succeeded match of an application, does the same with that match (origin `application`) when the application has no version yet, whatever its status: under the application's lock, so a repeated job or a second match makes no second CV. Its 409 is logged and the job finishes; one log line per CV started, `generator_cvs_for_application_total{outcome}` counts `started`, `exists`, `no_match`, `skipped`.
 2. The job reads the match (this service), the vacancy (the catalog's card) and the person's current CV input (`/cv-input` of the profile).
 3. Code plans the CV (`src/cv/cv-plan.ts`, pure), and the plan is stored as `inputs`:
     - it starts from the base CV the person built (`baseCv`, D-162; `base-cv.ts`): its title, stack line, summary, skill rows and the cases per employment; each part falls back to the profile while the person has not built it;
@@ -184,7 +186,7 @@ As every api of the platform ([service runtime contract](https://github.com/nick
 
 - Image: `build.yml@v1.1.0` with `github-packages: true` (`@nick-lukashik/auth`), `ghcr.io/nick-lukashik/tailor-api-generator`, deployed by digest; the deploy PR updates the digest.
 - Callers listed in its folder (NetworkPolicy): `tailor-api-gateway`. It calls `tailor-api-catalog`, `tailor-api-profile`, `tailor-tex`, `llm-gateway` and `id-api` (JWKS); R2 on public 443: each of those lists it.
-- ConfigMap `tailor-api-generator-config`: `LOG_LEVEL`, `DATABASE_POOL_MAX=3` (pg-boss adds 4), the URLs (`CATALOG_URL`, `PROFILE_URL`, `LLM_GATEWAY_URL`, `TEX_URL`), `TEX_CONCURRENCY`, the models and efforts (`LLM_MATCH_*`, `LLM_CV_*`, `LLM_PACK_*`), `MATCH_ON_APPLICATION_CREATED`, `STORAGE_DRIVER=s3`, `R2_BUCKET=nl-files-prod`, `R2_PREFIX=tailor/`, `CV_PUBLIC_URL` (from the settings' domain). Everything else has its production value as the default; `ACCESS_MODE` stays `token`.
+- ConfigMap `tailor-api-generator-config`: `LOG_LEVEL`, `DATABASE_POOL_MAX=3` (pg-boss adds 4), the URLs (`CATALOG_URL`, `PROFILE_URL`, `LLM_GATEWAY_URL`, `TEX_URL`), `TEX_CONCURRENCY`, the models and efforts (`LLM_MATCH_*`, `LLM_CV_*`, `LLM_PACK_*`), `MATCH_ON_APPLICATION_CREATED`, `CV_ON_APPLICATION_MATCH`, `STORAGE_DRIVER=s3`, `R2_BUCKET=nl-files-prod`, `R2_PREFIX=tailor/`, `CV_PUBLIC_URL` (from the settings' domain). Everything else has its production value as the default; `ACCESS_MODE` stays `token`.
 - SealedSecret `tailor-api-generator-secrets`: `DATABASE_URL`, `RABBITMQ_URL`, `INTERNAL_API_TOKEN` (the gateway's `GENERATOR_TOKEN` or what it names it), `CATALOG_TOKEN`, `PROFILE_TOKEN`, `PARSER_TOKEN`, `TEX_TOKEN`, `LLM_GATEWAY_KEY`, `R2_ENDPOINT`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`. Sealed by the owner with `scripts/seal-tailor-v1.sh` of infra.
 - Data: database and role `tailor_generator`; RabbitMQ user `tailor-api-generator`, exchange `tailor-generator.events`, queue `tailor-api-generator.application-created`; files in R2 `nl-files-prod` under `tailor/`. Memory 256/768 MiB (the PDFs and `pdftoppm`).
 - Migrations: the Sync-hook Job `node dist/db/migrate.js` (wave 0) before the Deployment; the rules of a migration are in "Migrations".

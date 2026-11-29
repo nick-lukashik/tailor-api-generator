@@ -1,6 +1,7 @@
 import { sql } from 'drizzle-orm'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { uuidv7 } from '../src/common/ids.js'
+import { CV_FOR_APPLICATION_QUEUE } from '../src/cv/cv-for-application.queue.js'
 import { applicationCreatedV1 } from '../src/match/match.events.js'
 import { cvInput } from './fixtures/cv-input.js'
 import { card, modelAnswer, profileDocument, vacancy } from './fixtures/match.js'
@@ -292,5 +293,10 @@ describe('matching', () => {
         const { items } = (await (await t.as()).get(`/api/v1/matches?applicationId=${applicationId}`)).body
         expect(items).toHaveLength(1)
         expect(items[0].origin).toBe('application')
+        // CV_ON_APPLICATION_MATCH is off by default: the match starts no CV.
+        const cvJobs = await t.db.execute(
+            sql`select id from pgboss.job where name = ${CV_FOR_APPLICATION_QUEUE} and data->>'applicationId' = ${applicationId}`,
+        )
+        expect(cvJobs.rows).toEqual([])
     })
 })

@@ -8,7 +8,7 @@ import { DB } from '../common/database/database.js'
 import { AppError, notFound } from '../common/http/app-error.js'
 import { uuidv7 } from '../common/ids.js'
 import { cvConfig } from '../config/config.js'
-import type { CvRow, Db } from '../db/types.js'
+import type { CvRow, Db, Tx } from '../db/types.js'
 import { MatchesRepository } from '../match/matches.repository.js'
 import { FileStorage, StorageError } from '../storage/file-storage.js'
 import { cvStale, type ParserVersions } from '../versions/stale.js'
@@ -99,47 +99,61 @@ export class CvsService {
                 if (active.userId !== userId) throw notFound('Application')
                 return active
             }
-            const match = input.matchId
-                ? await this.matches.get(userId, input.matchId)
-                : (
-                      await this.matches.list(
-                          userId,
-                          {
-                              vacancyId: input.vacancyId,
-                              status: 'succeeded',
-                          },
-                          1,
-                      )
-                  )[0]
-            if (match?.status !== 'succeeded' || match.vacancyId !== input.vacancyId)
-                throw new AppError(
-                    'CONFLICT',
-                    'The vacancy has no finished match yet: a CV follows its match',
-                    undefined,
-                    {
-                        extra: {
-                            reason: 'match_missing',
-                        },
-                    },
-                )
-            const version = await this.repository.nextVersion(tx, input.applicationId)
-            const created = await this.repository.insert(tx, {
-                id: uuidv7(),
-                userId,
-                applicationId: input.applicationId,
-                vacancyId: input.vacancyId,
-                version,
-                status: 'queued',
-                matchId: match.id,
-                promptVersion: CV_PROMPT_VERSION,
-                model: this.config.model,
-                effort: this.config.effort,
-                origin: version === 1 ? 'person' : 'regenerate',
-            })
-            await this.job.request(tx, created.id)
-            return created
+            return this.create(tx, userId, input, 'person')
         })
         return this.toCv(row, await this.parser.versions())
+    }
+
+    /**
+     * The first CV of an application, started by its match
+     * (`CV_ON_APPLICATION_MATCH`): undefined when the application has a
+     * version already, whatever its status, so a repeated job or a second
+     * match makes no second CV. The same rules as `request`, 409 included.
+     */
+    async requestFirst(userId: string, input: RequestCv): Promise<CvRow | undefined> {
+        return this.db.transaction(async tx => {
+            await this.repository.lockKey(tx, `cv:${input.applicationId}`)
+            if (await this.repository.exists(tx, input.applicationId)) return undefined
+            return this.create(tx, userId, input, 'application')
+        })
+    }
+
+    /** Version N+1 and its job, in `tx` under the application's lock. */
+    private async create(tx: Tx, userId: string, input: RequestCv, by: 'person' | 'application') {
+        const match = input.matchId
+            ? await this.matches.get(userId, input.matchId)
+            : (
+                  await this.matches.list(
+                      userId,
+                      {
+                          vacancyId: input.vacancyId,
+                          status: 'succeeded',
+                      },
+                      1,
+                  )
+              )[0]
+        if (match?.status !== 'succeeded' || match.vacancyId !== input.vacancyId)
+            throw new AppError('CONFLICT', 'The vacancy has no finished match yet: a CV follows its match', undefined, {
+                extra: {
+                    reason: 'match_missing',
+                },
+            })
+        const version = await this.repository.nextVersion(tx, input.applicationId)
+        const created = await this.repository.insert(tx, {
+            id: uuidv7(),
+            userId,
+            applicationId: input.applicationId,
+            vacancyId: input.vacancyId,
+            version,
+            status: 'queued',
+            matchId: match.id,
+            promptVersion: CV_PROMPT_VERSION,
+            model: this.config.model,
+            effort: this.config.effort,
+            origin: by === 'application' ? 'application' : version === 1 ? 'person' : 'regenerate',
+        })
+        await this.job.request(tx, created.id)
+        return created
     }
 
     async get(userId: string, id: string): Promise<Cv> {
