@@ -1,27 +1,33 @@
 # AGENTS.md
 
-NestJS service template: HTTP, config, logs, health, metrics and PostgreSQL (Drizzle), with a sample `notes` module. Redis, RabbitMQ (events through outbox/inbox) and pg-boss (jobs) are added only when the service uses them, copied from `nest-example` ("Add a capability" in `README.md`). The human-facing description is `README.md`.
+`tailor-api-generator`: the service of Tailor that matches a person's profile to a vacancy (step 1.3), makes the tailored CV of an application (step 1.4) and its pack: the apply-form answers and the texts (step 1.5). A match: one model call through the model gateway, then code checks (`src/match/evaluate.ts`), stored with its versions and announced with `generator.match.ready.v1`. Vacancies belong to tailor-api-catalog, profiles to tailor-api-profile, applications to tailor-api-tracker. The human-facing description is `README.md`.
 
 ## Commands
 
-- `pnpm install`: dependencies (Node 26, pnpm 12; versions pinned exactly).
-- `pnpm infra:up` / `pnpm infra:down` / `pnpm infra:reset`: Postgres 18 from `compose.yaml`.
-- `pnpm env:local`: `.env` from `.env.example`; `pnpm db:migrate`: build and migrations; `pnpm dev`: build, `tsc --watch` and `node --watch`.
+- `pnpm install`: dependencies (Node 26, pnpm 12; versions pinned exactly). `@nick-lukashik/auth` comes from GitHub Packages (`.npmrc` names the scope only; the token is user-level).
+- `pnpm infra:up` / `pnpm infra:down` / `pnpm infra:reset`: Postgres 18 and RabbitMQ 4 from `compose.yaml`.
+- `pnpm env:local`: `.env` from `.env.example`; `pnpm db:migrate`: build, migrations and the pg-boss schema; `pnpm dev`: build, `tsc --watch` and `node --watch`.
 - `pnpm verify`: lint + typecheck + build + test. It must be green before you hand work over; report the command and its actual result.
-- `pnpm test:unit` (no Docker), `pnpm test:int` (Testcontainers, needs Docker). Tests only through `vitest run`, never watch.
+- `pnpm test:unit` (no Docker), `pnpm test:int` (Postgres and RabbitMQ in Testcontainers, or the ones at `TEST_DATABASE_URL` and `TEST_RABBITMQ_URL`; tables are truncated and the consumer's queues purged). Tests only through `vitest run`, never watch.
 - `pnpm db:generate --name <what_it_changes>`: an SQL migration from `src/db/schema.ts`; read the generated SQL.
+- `pnpm messaging:replay-dlq <queue> [--limit N]`: dead letters back to their queue.
 - `pnpm format`: Biome with fixes.
 
 ## Structure
 
 - `src/main.ts`: entry point; `src/app.module.ts`: module wiring; `src/app.setup.ts`: HTTP setup (shared with the tests).
 - `src/config/`: the Zod env schema (`env.ts`) and the `registerAs` groups (`config.ts`). Nothing else reads `process.env`.
-- `src/common/`: infrastructure without business logic, identical to `nest-example` and ready to move into a package: `http` (errors, request id, cursors, validation), `database`, `health`, `metrics`, `logging`, `openapi`, `context` (AsyncLocalStorage). Change it in `nest-example` first, then copy it here.
-- `src/db/`: Drizzle schema, types, `migrate.ts` (Argo CD Sync-hook Job before the Deployment: `node dist/db/migrate.js`).
-- `src/notes/`: the sample feature: schemas → repository → service → controller. Replace it with the service's own.
-- `drizzle/`: SQL migrations and `meta/` (generated, never edited by hand).
-- `test/`: integration tests and the harness; unit tests sit next to the code (`*.test.ts`).
-- `Dockerfile`, `.github/workflows/ci.yml`: the image and CI follow the [service runtime contract](https://github.com/nick-lukashik/.github/blob/master/docs/service-contract.md) (kind **api**); see "Deploy" in `README.md`.
+- `src/common/`: infrastructure without business logic, from `nest-example`: `http`, `database`, `health`, `metrics`, `logging`, `openapi`, `context`, `messaging`, `jobs` (pg-boss). `ids.ts`: UUID v7 made in code.
+- `src/request-budget.ts`, `src/access/`: copied from `tailor-api-profile`.
+- `src/db/`: Drizzle schema, types, `migrate.ts`; `drizzle/`: SQL migrations and `meta/` (generated).
+- `src/vacancy/`: a copy of the parser's `vacancy-format.ts`; keep it equal.
+- `src/clients/`: the internal routes of the catalog (the card) and the profile (the document, the base CV).
+- `src/llm/`: the gateway's jobs client, as in tailor-api-parser.
+- `src/match/`: `match-format.ts` (the model's answer, the result), `match.prompt.ts`, `evaluate.ts` (the code checks, pure), `match.job.ts`, `matches.repository.ts`, `matches.service.ts`, `matches.controller.ts`, `matches.schemas.ts`, `application-created.consumer.ts`, `match.events.ts`.
+- `src/cv/`: the tailored CV. Pure: `cv-plan.ts` (plan and content), `analysis.ts` (the match as the analysis, ranking, quotas), `title.ts`, `skills.ts`, `compose.ts`, `fitting.ts`, `tailored-cv.ts`, `general-cv.ts`, `master-cv.ts`, `cv-file-name.ts` (ported from the old tailor-api); `cv.prompts.ts` and `cv-generation.schemas.ts` (the one model call); `cv.job.ts`, `cvs.repository.ts`, `cvs.service.ts`, `cvs.controller.ts` (with the public link), `cvs.schemas.ts`, `cv-inputs.ts`, `cv.events.ts`, `cv-preview.ts` (page 1 as a PNG with poppler's `pdftoppm`, in the image), `cv-text.ts`.
+- `src/pack/`: the pack. Pure: `form.ts` (the apply form by code: contacts, facts, the answers bank), `pack-texts.ts` (finishing, the claim check's outcome), `pack.prompt.ts`, `pack-format.ts`, `letter-pdf.ts` (the cover letter as a PDF with pdf-lib and `assets/fonts`); `pack.job.ts`, `packs.repository.ts`, `packs.service.ts`, `packs.controller.ts`, `packs.schemas.ts`, `pack.events.ts`. `src/vacancy/apply-form.ts`: a copy of the parser's; keep it equal.
+- `src/tex/`: tailor-tex's client (build slots on this side, D-133) and a copy of its `CvDocument`. `src/storage/`: `FileStorage` with `S3Storage` (R2) and `LocalStorage`. `src/profile/profile.schemas.ts`: a copy of tailor-api-profile's document schema; keep it equal.
+- `test/`: integration tests; `stand-ins.ts` (the internal routes, the gateway's jobs), `fixtures/match.ts` (invented data).
 
 ## Conventions
 
@@ -29,15 +35,18 @@ NestJS service template: HTTP, config, logs, health, metrics and PostgreSQL (Dri
 - ESM: relative imports end in `.js`. Injectable classes are imported as values, not `import type` (DI reads `emitDecoratorMetadata`). Non-classes go through a `Symbol` token (`DB`, `PG_POOL`).
 - Controllers are thin: the schema on the parameter (`@Body({ schema })`, `@Query({ schema })`), a service call. SQL lives only in `*.repository.ts`.
 - The contract is described by Zod schemas in `<feature>.schemas.ts` with `.meta({ id })`; OpenAPI (`/openapi.json`) is built from them. Responses through `@ApiOkResponse({ standardSchema })`, errors through `@ApiErrors(...)`.
-- Errors: `throw new AppError(code, message, details?)` or `notFound("Note")`. Codes: `VALIDATION_FAILED` 400, `NOT_FOUND` 404, `PAYLOAD_TOO_LARGE` 413, `RATE_LIMITED` 429 (once a rate limit is added), `INTERNAL` 500, `UNAVAILABLE` 503 (Postgres over a time budget or down: `ErrorFilter` maps it by SQLSTATE), `TIMEOUT` 504 (the 10 s request budget). Only `ErrorFilter` builds the response body; stacks, SQL and internal messages never leave the service.
-- Time budgets (service contract): request 10 s, SQL statement 5 s, lock 2 s, idle in transaction 10 s, pool wait 2 s, migration lock wait 1 s (retried), body 1 MiB. They are set once (`DATABASE_TIMEOUTS`, `REQUEST_TIMEOUT_MS`, `BODY_LIMIT`); work that needs more goes to a job (pg-boss, see nest-example), not a longer budget.
-- Degradation: readiness requires Postgres only. A dependency added later registers a check with `health.register(name, check, { required })`; a degradable one (Redis, RabbitMQ) uses `required: false`, is reported as `degraded`, never blocks startup, and has a metric for its degraded state.
+- Events: declared with `defineEvent` next to their feature, published only with `enqueueEvent(tx, event)` in the transaction of the change, then `relay.kick()`. A consumer's effect and its inbox row commit together (`processOnce`). An event carries ids and versions, or the document a consumer must store; anything else is asked over HTTP from its owner.
+- Degradation: readiness requires Postgres only; RabbitMQ is degradable (the outbox keeps events while it is down).
+- A match run is never changed once finished; a new profile or vacancy version is a new run. The model's answer is stored as it came (`answer`) next to what code made of it (`result`), so a code change re-runs without a model call (`reusedFrom`).
+- A CV version is never changed once finished; a new one is version N+1 of the application. Title, skill rows, AI parts, case ranking and the growth to full pages are code; the model writes only bullets (with spares) and the summary (`compositionAnswerSchema`), and a second call checks every bullet against its case (`bulletCheckSchema`, D-153). A change of the CV prompt or of that schema bumps `CV_PROMPT_VERSION`.
+- A pack never guesses a fact: salary, notice, visas, work format and relocation come only from `applicationFacts`, else the answer stays empty for the person. The person's edits sit beside the made pack (`edits`), never over it. A change of the pack prompt or `packAnswerSchema` bumps `PACK_PROMPT_VERSION`.
+- The public CV route (`PublicCvController`) is the only route without a role; it serves only the newest ready file of an application id and nothing else.
+- Every change of the prompt or of `modelMatchSchema` bumps `MATCH_PROMPT_VERSION`; a change of what code makes of an answer bumps `MATCH_FORMAT_VERSION`.
+- The model never sees the person's name, contacts or letters; prompts, answers and the gateway key are never logged.
+- The rules of the groups are the owner's (sheet «Режим и правила»); code applies them, the model's own group is kept beside.
 - Migrations: compatible with the code that is running (add → switch → remove, over separate releases), forward only, no long-locking DDL mixed into a feature migration, backfills as batched jobs ("Migrations" in `README.md`).
 - A new environment variable: `src/config/env.ts` → a group in `src/config/config.ts` → `.env.example`. Secrets have no `.default()`.
-- Capabilities: add Redis, RabbitMQ or pg-boss only when a feature of this service needs it, by copying it from `nest-example` with its tests ("Add a capability" in `README.md`), never a stub "for later". Which one: a job for this service's own background work, an event to tell other services, a consumer with the inbox to react to theirs; not event → own job when the handler can do the work in its transaction ("Which mechanism" in nest-example's README).
 - Logs: pino JSON, only `Logger` from `@nestjs/common`; the object first, a constant message. Secrets, tokens and personal data are never logged.
-- Times in the API are ISO strings in UTC; ids are uuidv7 (`uuidv7()` in PostgreSQL 18, `randomUUIDv7()` in Node).
-- Runtime: the app listens on `PORT` (local default 4000; the image and the cluster use 3000), metrics on `METRICS_PORT` (9464). The image runs as uid `10001` with a read-only root filesystem: write nothing outside `/tmp`.
 - English everywhere: code, comments (short and rare) and docs.
 - No secrets, real IPs or e-mail addresses in files (examples use `example.com`).
 
@@ -45,8 +54,8 @@ NestJS service template: HTTP, config, logs, health, metrics and PostgreSQL (Dri
 
 Short rules for each library, checked against the installed versions. Read the relevant file before changing code in that area.
 
-- `.claude/rules/nestjs.md`: NestJS 12, @nestjs/config, terminus, throttler, swagger (NestJS llms.txt).
-- Redis, RabbitMQ and pg-boss rules come with the capability: `.claude/rules/{redis,rabbitmq,pg-boss}.md` of nest-example.
+- `.claude/rules/nestjs.md`: NestJS 12, @nestjs/config, terminus, swagger (NestJS llms.txt).
+- `.claude/rules/rabbitmq.md` and `.claude/rules/pg-boss.md`: the capabilities copied from nest-example (amqplib, pg-boss 12).
 - `.claude/rules/zod.md`: Zod 4 (Zod llms.txt).
 - `.claude/rules/drizzle.md`: Drizzle ORM 0.45 and drizzle-kit 0.31 (Drizzle llms.txt).
 - `.claude/rules/pino.md`: pino 10 and nestjs-pino 5 (docs summary).

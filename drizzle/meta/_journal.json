@@ -5,8 +5,36 @@
     {
       "idx": 0,
       "version": "7",
-      "when": 1793674885356,
+      "when": 1795599735658,
       "tag": "0000_init",
+      "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1795603903361,
+      "tag": "0001_cvs",
+      "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1795606052374,
+      "tag": "0002_cv_check_report",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1795607092856,
+      "tag": "0003_packs",
+      "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1795616896179,
+      "tag": "0004_legacy_cvs",
       "breakpoints": true
     }
   ]

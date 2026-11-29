@@ -1,6 +1,19 @@
 import { Module } from '@nestjs/common'
 import { ConfigModule } from '@nestjs/config'
-import { appConfig, dbConfig } from './config.js'
+import {
+    accessConfig,
+    appConfig,
+    catalogConfig,
+    cvConfig,
+    dbConfig,
+    llmConfig,
+    matchConfig,
+    packConfig,
+    profileConfig,
+    rabbitConfig,
+    storageConfig,
+    texConfig,
+} from './config.js'
 import { envSchema } from './env.js'
 
 /**
@@ -19,6 +32,16 @@ import { envSchema } from './env.js'
             load: [
                 appConfig,
                 dbConfig,
+                rabbitConfig,
+                accessConfig,
+                catalogConfig,
+                profileConfig,
+                matchConfig,
+                llmConfig,
+                cvConfig,
+                texConfig,
+                storageConfig,
+                packConfig,
             ],
         }),
     ],
