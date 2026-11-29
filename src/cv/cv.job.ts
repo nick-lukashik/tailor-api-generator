@@ -242,7 +242,6 @@ export class CvJob implements OnModuleInit, OnApplicationBootstrap {
             profileVersion: profile.version,
             inputs: inputsOf(plan, match),
             title: plan.title,
-            withAiOnly: plan.analysis.withAiOnly,
         })
 
         let answer = row.answer ?? null
@@ -356,7 +355,6 @@ export class CvJob implements OnModuleInit, OnApplicationBootstrap {
                         title: plan.title,
                         fileName: file.fileName,
                         pages: file.pages,
-                        withAiOnly: plan.analysis.withAiOnly,
                         finishedAt: ready.finishedAt.toISOString(),
                     },
                 }),

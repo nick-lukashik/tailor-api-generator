@@ -28,7 +28,7 @@ import { cvTitle, ruleTitle } from './title.js'
 
 /*
  * One tailored CV, apart from I/O: what code decides before the model call
- * (`planCv`: the title, the AI-only parts, the cases each employment is offered,
+ * (`planCv`: the title, the cases each employment is offered,
  * the skill rows, the message to the model) and how the model's answer becomes
  * the content and the document (`contentOf`). A general vacancy (a talent pool)
  * needs no call: the master CV as is (`general-cv.ts`).
@@ -65,11 +65,7 @@ export function planCv(input: { profile: ProfileDocument; vacancy: Vacancy; matc
         headline: cvHeadline(profile),
     })
     const plans = planEmployments(profile, vacancy.title ?? '', analysis)
-    const vacancySkills = vacancySkillsOf(
-        vacancy.skills,
-        cvSkillRows(profile, analysis.withAiOnly),
-        profileKeysOf(profile),
-    )
+    const vacancySkills = vacancySkillsOf(vacancy.skills, cvSkillRows(profile), profileKeysOf(profile))
     return {
         general: false,
         title,
@@ -81,7 +77,7 @@ export function planCv(input: { profile: ProfileDocument; vacancy: Vacancy; matc
             parsed: vacancy,
             analysis,
             plans,
-            summary: tailoredSummarySource(profile, analysis.withAiOnly),
+            summary: tailoredSummarySource(profile),
         }),
     }
 }
@@ -99,7 +95,6 @@ export const inputsOf = (
     general: plan.general,
     title: plan.title,
     aiRole: plan.analysis.aiRole,
-    withAiOnly: plan.analysis.withAiOnly,
     employments: plan.plans.map(item => ({
         employmentId: item.employment.id,
         target: item.quota.target,
@@ -159,18 +154,15 @@ export function contentOf(
     }
     const { analysis } = plan
     const content: TailoredContent = {
-        summary: composeSummary(profile, analysis.withAiOnly, answer.summary),
+        summary: composeSummary(profile, answer.summary),
         jobs: withOverrides(composeJobs(plan.plans, answer.employments, answer.extras, extrasOf), profile, overrides),
-        skills: composeSkills(profile, analysis.withAiOnly, plan.vacancySkills, analysis),
+        skills: composeSkills(profile, plan.vacancySkills, analysis),
     }
     const meta = {
         headline: plan.title,
-        withAiOnly: analysis.withAiOnly,
         keywords: [
             ...plan.vacancySkills.map(skill => skill.name),
-            ...cvSkillRows(profile, analysis.withAiOnly).flatMap(row =>
-                row.items.filter(item => item.core).map(item => item.name),
-            ),
+            ...cvSkillRows(profile).flatMap(row => row.items.filter(item => item.core).map(item => item.name)),
         ],
     }
     const extras = extrasOrder(content.jobs)

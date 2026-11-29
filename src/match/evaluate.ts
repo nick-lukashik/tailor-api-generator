@@ -138,7 +138,7 @@ export type MatchInput = {
     answer: ModelMatch
     vacancy: Vacancy
     profile: ProfileDocument
-    /** The base CV this vacancy gets (D-137: with its AI-only parts only when `aiRequirements`). */
+    /** The base CV: the same for every vacancy (D-161). */
     baseCv: BaseCv
 }
 
@@ -374,7 +374,6 @@ export function evaluate({ answer, vacancy, profile, baseCv }: MatchInput): Matc
         missingSkills,
         missingNiceSkills,
         baseCv: {
-            withAiOnly: baseCv.withAiOnly,
             coversMusts,
             uncovered,
             missingSkills: baseMissing,

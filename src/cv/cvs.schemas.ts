@@ -43,8 +43,6 @@ export const cvSchema = z
         }),
         /** The CV's title: its headline and its file name. Known once the job planned it. */
         title: z.string().nullable(),
-        /** The AI-only parts are in (D-137, D-143). */
-        withAiOnly: z.boolean().nullable(),
         /** What code decided before the model call; null until planned. */
         inputs: cvInputsSchema.nullable(),
         /** The bullet check (D-153) and the fit (D-149); null until checked. */

@@ -31,8 +31,7 @@ describe('matching', () => {
             version,
             document: profileDocument(),
         })
-        t.profile.put(`/profiles/${OWNER}/base-cv?withAiOnly=false`, baseCv(version, false))
-        t.profile.put(`/profiles/${OWNER}/base-cv?withAiOnly=true`, baseCv(version, true))
+        t.profile.put(`/profiles/${OWNER}/base-cv`, baseCv(version))
         return id
     }
     const finished = (id: string) =>
@@ -61,7 +60,7 @@ describe('matching', () => {
             vacancyId,
             versions: {
                 prompt: 2,
-                format: 3,
+                format: 4,
                 model: 'test-model',
             },
         })
@@ -79,7 +78,6 @@ describe('matching', () => {
             result: {
                 missingSkills: [],
                 baseCv: {
-                    withAiOnly: false,
                     coversMusts: true,
                 },
                 modelGroup: 'A',
@@ -171,7 +169,7 @@ describe('matching', () => {
         expect(t.llm.requests).toHaveLength(2)
     })
 
-    it('asks for the base CV with its AI-only parts for a vacancy with AI requirements', async () => {
+    it('asks for the one base CV whatever the AI requirements (D-161)', async () => {
         t.llm.answer(() => ({
             output: modelAnswer(),
         }))
@@ -187,8 +185,9 @@ describe('matching', () => {
                 })
             ).body.id,
         )
-        expect(match.result.baseCv.withAiOnly).toBe(true)
-        expect(t.profile.calls).toContain(`/api/v1/internal/profiles/${OWNER}/base-cv?withAiOnly=true`)
+        expect(match.result.baseCv.coversMusts).toBe(true)
+        expect(t.profile.calls).toContain(`/api/v1/internal/profiles/${OWNER}/base-cv`)
+        expect(t.profile.calls.some(call => call.includes('withAi'))).toBe(false)
     })
 
     it('fails an answer that leaves a requirement out, and drops case ids that do not exist', async () => {

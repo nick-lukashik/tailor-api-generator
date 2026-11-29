@@ -97,7 +97,7 @@ export const cvs = pgTable(
         effort: text('effort').notNull(),
         /** The gateway's job of the model call, so a restart picks up the same call. */
         llmJobId: text('llm_job_id'),
-        /** What code decided before the call (title, AI parts, rows, the cases offered). */
+        /** What code decided before the call (title, rows, the cases offered). */
         inputs: jsonb('inputs').$type<CvInputs>(),
         /** The model's answer as it came. */
         answer: jsonb('answer').$type<CompositionAnswer>(),
@@ -109,8 +109,6 @@ export const cvs = pgTable(
         document: jsonb('document').$type<CvDocument>(),
         /** The CV's title: its headline and its file name. */
         title: text('title'),
-        /** Whether the AI-only parts are in (D-137, D-143). */
-        withAiOnly: boolean('with_ai_only'),
         /** `<prefix>cv/<application id>/<cv id>.pdf`; `First-Last-Role-CV.pdf`. Null until ready. */
         fileKey: text('file_key'),
         fileName: text('file_name'),

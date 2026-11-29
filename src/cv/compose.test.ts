@@ -238,14 +238,12 @@ describe('composing a CV from the cases', () => {
             },
         ]
         const now = new Date('2026-11-09T00:00:00Z')
-        expect(composeSummary(profile, false, answer, now)).toEqual([
-            {
-                id: 'profile',
-                full: 'An engineer with 8 years who ships products.',
-                compact: 'Ships.',
-            },
-        ])
-        expect(composeSummary(profile, true, answer, now)[1]).toEqual({
+        expect(composeSummary(profile, answer, now)[0]).toEqual({
+            id: 'profile',
+            full: 'An engineer with 8 years who ships products.',
+            compact: 'Ships.',
+        })
+        expect(composeSummary(profile, answer, now)[1]).toEqual({
             id: 'ai_tools',
             full: 'Builds LLM features with evaluation.',
             compact: 'LLM.',

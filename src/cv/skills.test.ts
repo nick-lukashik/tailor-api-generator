@@ -15,7 +15,6 @@ import {
 const rows = [
     {
         label: 'Frontend',
-        aiOnly: false,
         items: [
             {
                 name: 'React',
@@ -33,7 +32,6 @@ const rows = [
     },
     {
         label: 'Backend',
-        aiOnly: false,
         items: [
             {
                 name: 'Node.js',
@@ -44,7 +42,6 @@ const rows = [
     },
     {
         label: 'Cloud & Observability',
-        aiOnly: false,
         items: [
             {
                 name: 'Kubernetes',
@@ -293,7 +290,6 @@ describe('skill rows of a tailored CV', () => {
         const backend = [
             {
                 label: 'Backend',
-                aiOnly: false,
                 items: [
                     {
                         name: 'Node.js',
@@ -386,7 +382,6 @@ describe('skill rows of a tailored CV', () => {
             ...rows.slice(0, 2),
             {
                 label: 'Testing and Quality',
-                aiOnly: false,
                 items: [
                     {
                         name: 'Vitest',
@@ -397,7 +392,6 @@ describe('skill rows of a tailored CV', () => {
             },
             {
                 label: 'DevOps and Cloud',
-                aiOnly: false,
                 items: [
                     {
                         name: 'Docker',

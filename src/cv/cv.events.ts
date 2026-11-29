@@ -18,8 +18,6 @@ export const cvReadyV1 = defineEvent(
         title: z.string(),
         fileName: z.string(),
         pages: z.number().int(),
-        /** The AI-only parts are in (D-137). */
-        withAiOnly: z.boolean(),
         finishedAt: z.iso.datetime(),
     }),
 )

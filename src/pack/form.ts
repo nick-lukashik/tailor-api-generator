@@ -179,10 +179,10 @@ export function standardAnswer(field: ApplyField, profile: ProfileDocument): Res
             )
     }
     if (/\bcurrent (company|employer)\b/.test(text) && !options)
+        // The current employment the CV prints first (by `order`); every employment is in every CV (D-161).
         return resolved(
-            profile.employments.find(employment => employment.end === null && !employment.aiOnly)?.company.name
-                ?? profile.employments.find(employment => employment.end === null)?.company.name
-                ?? '',
+            profile.employments.filter(employment => employment.end === null).sort((a, b) => a.order - b.order)[0]
+                ?.company.name ?? '',
             'profile',
         )
     if (/\b(gender|race|ethnicity|ethnic|veteran|disability|hispanic|latino|sexual orientation|pronouns?)\b/.test(text))

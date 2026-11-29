@@ -36,6 +36,13 @@
       "when": 1795616896179,
       "tag": "0004_legacy_cvs",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1795797992296,
+      "tag": "0005_drop_cvs_with_ai_only",
+      "breakpoints": true
     }
   ]
 }

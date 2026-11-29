@@ -5,8 +5,8 @@ import { type CvDocument, cvDocumentSchema } from '../tex/cv-document.js'
 /*
  * The master CV: the profile as it is, without a vacancy and without a model
  * (notes tailor/02-cv, "Мастер-CV"). Ported from Atelier's assemble and
- * selection, only what needs no vacancy: the general template (no AI-only
- * employments), each employment's general quota, one bullet per achievement
+ * selection, only what needs no vacancy: every employment (D-161), each
+ * employment's general quota, one bullet per achievement
  * group, the full variant of every case, the profile's own order.
  */
 
@@ -61,22 +61,6 @@ export function cvName(profile: ProfileDocument) {
     return name ? `${name.firstName} ${name.lastName}`.trim() : ''
 }
 
-/** An item of the stack line or a headline part that is about AI. */
-const AI_ITEM = /\b(ai|llms?|ml|genai|machine learning|agents?|rag|mcp)\b/i
-
-/**
- * The stack line under the title (`TypeScript · React · AI/LLM`): its AI items
- * only on a CV with the AI-only parts (D-151, D-137).
- */
-export const cvStackLine = (stackLine: string, withAiOnly: boolean) =>
-    withAiOnly
-        ? stackLine
-        : stackLine
-              .split('·')
-              .map(item => item.trim())
-              .filter(item => item && !AI_ITEM.test(item))
-              .join(' · ')
-
 /** The first target role's headline, else the profile's own. */
 export const cvHeadline = (profile: ProfileDocument) =>
     profile.career.targetRoles[0]?.headline ?? profile.career.headline
@@ -118,14 +102,13 @@ export function cvLinks(profile: ProfileDocument): CvDocument['links'] {
     ].slice(0, 8)
 }
 
-/** Employments a general CV prints, by `order`, then by their place in the profile. */
+/** Employments a general CV prints, every one (D-161), by `order`, then by their place in the profile. */
 export const cvEmployments = (profile: ProfileDocument) =>
     profile.employments
         .map((employment, index) => ({
             employment,
             index,
         }))
-        .filter(({ employment }) => !employment.aiOnly)
         .sort((a, b) => a.employment.order - b.employment.order || a.index - b.index)
 
 /** Bullets a job prints at most (the template's 20, fixed bullets first); jobs at most 10. */
@@ -220,12 +203,10 @@ export function buildMasterCv(profile: ProfileDocument): CvDocument {
         headline,
         stack: profile.career.stackLine,
         summary: profile.summary
-            .filter(item => !item.aiOnly)
             .map(item => item.full || item.compact)
             .filter(Boolean)
             .slice(0, 2),
         skills: profile.skills
-            .filter(row => !row.aiOnly)
             .map(row => ({
                 label: row.label,
                 items: row.items.map(item => item.name).slice(0, 40),

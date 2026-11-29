@@ -8,7 +8,6 @@ const analysis = (aiRole: boolean, extra: Partial<Analysis> = {}): Analysis => (
     vacancyKindReason: '',
     aiRole,
     aiRoleReason: '',
-    withAiOnly: aiRole,
     requirements: [
         {
             id: 'R1',
@@ -64,24 +63,18 @@ describe('the AI-role rule (D-115)', () => {
         expect(decideAiRole('Software Engineer', true)).toBe(true)
     })
 
-    it('leaves the AI-only employment, summary paragraph and their cases out of a regular role', () => {
+    it('keeps every employment, summary paragraph and case in a CV of any role (D-161)', () => {
         const profile = aiProfile()
-        expect(tailoredEmployments(profile, false).map(item => item.id)).toEqual([
-            'acme',
-        ])
-        expect(tailoredEmployments(profile, true).map(item => item.id)).toEqual([
+        expect(tailoredEmployments(profile).map(item => item.id)).toEqual([
             'acme',
             'signal',
         ])
-        expect(tailoredSummarySource(profile, false).map(item => item.id)).toEqual([
-            'profile',
-        ])
-        expect(tailoredSummarySource(profile, true).map(item => item.id)).toEqual([
+        expect(tailoredSummarySource(profile).map(item => item.id)).toEqual([
             'profile',
             'ai_tools',
         ])
         const regular = planEmployments(profile, 'Backend Engineer', analysis(false))
-        expect(regular.flatMap(plan => plan.ranked.map(entry => entry.item.id))).not.toContain('t1')
+        expect(regular.flatMap(plan => plan.ranked.map(entry => entry.item.id))).toContain('t1')
         const ai = planEmployments(profile, 'LLM Engineer', analysis(true))
         expect(ai.find(plan => plan.employment.id === 'signal')?.suggested).toEqual([
             't1',
@@ -99,7 +92,6 @@ describe('the analysis', () => {
                 title: 'Backend Engineer',
                 aiRole: false,
                 aiRoleReason: 'No AI.',
-                aiRequirements: true,
                 requirementItems: [
                     {
                         id: 'R1',
@@ -173,8 +165,7 @@ describe('the analysis', () => {
                 claimIds: [],
             },
         ])
-        // The AI-only parts follow the AI requirements, the AI role the parser or the title.
-        expect(analysis.withAiOnly).toBe(true)
+        // The AI role is the parser's or the title's.
         expect(analysis.aiRole).toBe(false)
     })
 

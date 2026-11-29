@@ -72,7 +72,6 @@ export class CvsRepository {
             profileVersion: number
             inputs: CvInputs
             title: string
-            withAiOnly: boolean
         },
     ) {
         await this.db.update(cvs).set(values).where(eq(cvs.id, id))

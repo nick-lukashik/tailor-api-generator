@@ -61,7 +61,6 @@ export function aiProfile(): ProfileDocument {
                     name: 'Signal Example',
                 },
                 order: 1,
-                aiOnly: true,
                 projects: [],
             },
             acme,
@@ -88,7 +87,6 @@ export function aiProfile(): ProfileDocument {
             ...base.skills,
             {
                 label: 'AI and LLM',
-                aiOnly: true,
                 items: [
                     {
                         name: 'RAG',
@@ -104,7 +102,6 @@ export function aiProfile(): ProfileDocument {
                 id: 'ai_tools',
                 full: 'Builds LLM features with evaluation.',
                 compact: 'LLM features.',
-                aiOnly: true,
             },
         ],
     })
