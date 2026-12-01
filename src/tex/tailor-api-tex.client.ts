@@ -7,7 +7,7 @@ import { texConfig } from '../config/config.js'
 import { type CvDocument, type CvMeasurement, type CvTemplate, cvMeasurementSchema } from './cv-document.js'
 
 /**
- * One render: tailor-tex's own budget is 45 s per build and 60 s per request,
+ * One render: tailor-api-tex's own budget is 45 s per build and 60 s per request,
  * so its 504 normally answers first; this is the last resort. The routes that
  * wait for it have a longer request budget (`@RequestBudget`).
  */
@@ -21,7 +21,7 @@ export type RenderRequest = {
 
 export type RenderedPdf = {
     body: ReadableStream<Uint8Array>
-    /** Bytes, when tailor-tex sent Content-Length. */
+    /** Bytes, when tailor-api-tex sent Content-Length. */
     length?: number
     pages?: number
     /** Fill of the last page, 0..1. */
@@ -41,14 +41,14 @@ const texErrorSchema = z.object({
         .optional(),
 })
 
-/** A 429 (every build slot of tailor-tex busy, another caller's builds) is waited out this many times. */
+/** A 429 (every build slot of tailor-api-tex busy, another caller's builds) is waited out this many times. */
 export const TEX_BUSY_RETRIES = 6
 const BUSY_DELAY_MS = 1_000
 const BUSY_DELAY_MAX_MS = 15_000
 
 /**
  * At most `size` calls at once in this process, the rest wait their turn in
- * order (D-133: tailor-tex has 2 build slots and refuses a third with 429, so
+ * order (D-133: tailor-api-tex has 2 build slots and refuses a third with 429, so
  * the queue is on the caller's side).
  */
 export class Slots {
@@ -101,7 +101,7 @@ const numberHeader = (value: string | null) => {
     return Number.isFinite(parsed) ? parsed : undefined
 }
 
-/** tailor-tex (internal, service token): CvDocument → PDF. */
+/** tailor-api-tex (internal, service token): CvDocument → PDF. */
 @Injectable()
 export class TailorTexClient {
     private readonly logger = new Logger(TailorTexClient.name)
@@ -123,7 +123,7 @@ export class TailorTexClient {
     /**
      * The PDF as a stream. Errors are the contract's: 422 when the document
      * cannot be built (TeX error, too many pages, a value over a template
-     * limit), 503 when tailor-tex is down or busy, 504 when it is too slow.
+     * limit), 503 when tailor-api-tex is down or busy, 504 when it is too slow.
      * `signal` aborts the build, e.g. when the caller went away.
      */
     async render(request: RenderRequest, signal?: AbortSignal): Promise<RenderedPdf> {
@@ -153,13 +153,13 @@ export class TailorTexClient {
             {
                 status: response.status,
             },
-            'tailor-tex measure answer off the schema',
+            'tailor-api-tex measure answer off the schema',
         )
         throw new AppError('UNAVAILABLE', 'The CV renderer is unavailable, retry later')
     }
 
     /**
-     * One build in a slot of this process; a 429 (the slots of tailor-tex
+     * One build in a slot of this process; a 429 (the slots of tailor-api-tex
      * taken by another caller) waits with a growing delay and tries again.
      */
     private post(
@@ -213,7 +213,7 @@ export class TailorTexClient {
                 {
                     err: error,
                 },
-                'tailor-tex unreachable',
+                'tailor-api-tex unreachable',
             )
             throw new AppError('UNAVAILABLE', 'The CV renderer is unavailable, retry later')
         }
@@ -241,7 +241,7 @@ export class TailorTexClient {
                         status: response.status,
                         code: body?.code,
                     },
-                    'tailor-tex failed',
+                    'tailor-api-tex failed',
                 )
                 return new AppError('UNAVAILABLE', 'The CV renderer is unavailable, retry later')
         }

@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { Slots, TailorTexClient } from './tailor-tex.client.js'
+import { Slots, TailorTexClient } from './tailor-api-tex.client.js'
 
 const config = {
     url: 'http://tex.example.com',
@@ -23,7 +23,7 @@ const measurement = {
 
 const document = {} as never
 
-describe('the builds sent to tailor-tex', () => {
+describe('the builds sent to tailor-api-tex', () => {
     afterEach(() => {
         vi.useRealTimers()
     })
@@ -74,7 +74,7 @@ describe('the builds sent to tailor-tex', () => {
         expect(await slots.run(async () => 'next')).toBe('next')
     })
 
-    it('waits out a 429 of tailor-tex and builds once a slot is free', async () => {
+    it('waits out a 429 of tailor-api-tex and builds once a slot is free', async () => {
         vi.useFakeTimers()
         const fetch = vi
             .spyOn(globalThis, 'fetch')

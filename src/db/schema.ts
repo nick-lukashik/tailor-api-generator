@@ -120,7 +120,7 @@ export const cvs = pgTable(
         fileName: text('file_name'),
         fileSize: integer('file_size'),
         pages: integer('pages'),
-        /** tailor-tex builds the fit took. */
+        /** tailor-api-tex builds the fit took. */
         builds: integer('builds'),
         /** `person` (a request), `regenerate` (a new version asked for). */
         origin: text('origin').notNull(),

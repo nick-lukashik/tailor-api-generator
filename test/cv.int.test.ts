@@ -195,7 +195,7 @@ describe('tailored CVs', () => {
                 : undefined
         }, 20_000)
 
-    it('makes a CV with one model call, fits it in tailor-tex, stores it and announces it', async () => {
+    it('makes a CV with one model call, fits it in tailor-api-tex, stores it and announces it', async () => {
         t.llm.answer(answers())
         const { vacancyId, applicationId, matchId } = await given()
         const person = await t.as()
@@ -264,7 +264,7 @@ describe('tailored CVs', () => {
         })
         expect(call?.messages[1]?.content).not.toContain('alex@example.com')
 
-        // The document tailor-tex built: the rewritten bullet, the rows with the vacancy's skills, no AI row.
+        // The document tailor-api-tex built: the rewritten bullet, the rows with the vacancy's skills, no AI row.
         const render = t.tex.requests.find(item => item.route === 'render')
         const document = render?.document as {
             headline: string
@@ -666,7 +666,7 @@ describe('tailored CVs', () => {
         expect(t.llm.requests).toHaveLength(0)
     })
 
-    it('queues builds on its side: never more than the 2 slots of tailor-tex at once', async () => {
+    it('queues builds on its side: never more than the 2 slots of tailor-api-tex at once', async () => {
         t.llm.answer(answers())
         t.tex.slow(150)
         const person = await t.as()
@@ -684,7 +684,7 @@ describe('tailored CVs', () => {
         expect(t.tex.refused()).toBe(0)
     })
 
-    it('fails for good when tailor-tex cannot build the document, and announces it', async () => {
+    it('fails for good when tailor-api-tex cannot build the document, and announces it', async () => {
         t.llm.answer(answers())
         t.tex.answer(() => ({
             status: 422,

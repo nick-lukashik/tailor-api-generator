@@ -7,7 +7,7 @@ import { buildTailoredCv, initialFitState } from './tailored-cv.js'
 
 const CHARS_PER_LINE = 50
 
-/** A stand-in for tailor-tex: lines from the text length, pages from the lines. */
+/** A stand-in for tailor-api-tex: lines from the text length, pages from the lines. */
 const measureOf =
     (overfull: (document: CvDocument) => number = () => 0) =>
     async (document: CvDocument): Promise<CvMeasurement> => {

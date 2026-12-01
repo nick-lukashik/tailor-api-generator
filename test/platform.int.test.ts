@@ -20,7 +20,7 @@ describe('health, OpenAPI, metrics', () => {
         expect(res.headers['x-app-version']).toBe('test')
     })
 
-    it('ready reports Postgres, RabbitMQ, tailor-api-catalog, tailor-api-profile and tailor-tex', async () => {
+    it('ready reports Postgres, RabbitMQ, tailor-api-catalog, tailor-api-profile and tailor-api-tex', async () => {
         const res = await t.http().get('/health/ready')
         expect(res.status).toBe(200)
         expect(res.body.status).toBe('ok')

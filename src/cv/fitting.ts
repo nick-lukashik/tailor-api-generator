@@ -5,7 +5,7 @@ import type { FitState } from './tailored-cv.js'
 
 /*
  * The fit, ported from Work Finder's fitting (resume/domain/fitting.ts,
- * application/fit-resume.ts) to tailor-tex's measure: build, measure, and
+ * application/fit-resume.ts) to tailor-api-tex's measure: build, measure, and
  * while the CV has more pages than allowed, shorten in this order: the
  * compact summary, the lowest-priority bullets to compact then minimal, a
  * skill row that wraps loses its least relevant items (never a vacancy skill
@@ -13,7 +13,7 @@ import type { FitState } from './tailored-cv.js'
  * A change that brings an overfull line is undone and not tried again.
  */
 
-/** Builds per CV: tailor-tex takes about a second each. */
+/** Builds per CV: tailor-api-tex takes about a second each. */
 export const MAX_FIT_BUILDS = 12
 /** An overfull line up to this is invisible (Work Finder's tolerance). */
 export const OVERFULL_TOLERANCE_PT = 2

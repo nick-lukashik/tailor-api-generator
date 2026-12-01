@@ -40,7 +40,7 @@ export type TestApp = Awaited<ReturnType<typeof startApp>>
 
 /**
  * The real AppModule against the shared Postgres and RabbitMQ and stand-ins
- * for id-api, the internal routes of tailor-api-catalog and tailor-api-profile, the model gateway and tailor-tex
+ * for id-api, the internal routes of tailor-api-catalog and tailor-api-profile, the model gateway and tailor-api-tex
  * (files in a temporary folder), listening on a random
  * port, in the `token` access mode. Every file starts from empty tables. An override that is undefined unsets the
  * variable. `http()` calls as nobody; `as(userId)` with that person's token;

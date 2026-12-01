@@ -20,7 +20,7 @@ export const initialFitState = (): FitState => ({
     skillDrops: {},
 })
 
-/** The bullet id tailor-tex measures as `bullet:<id>`: the case id, or `case-<n>` for a long one. */
+/** The bullet id tailor-api-tex measures as `bullet:<id>`: the case id, or `case-<n>` for a long one. */
 export const bulletId = (caseId: string, index: number) => (caseId.length <= BULLET_ID_MAX ? caseId : `case-${index}`)
 
 /** A skill row's items with `drops` of its droppable ones left out, the lowest priority first. */
@@ -39,7 +39,7 @@ export function rowItems(row: TailoredContent['skills'][number], drops: number):
 }
 
 /**
- * The tailored CV document for tailor-tex: the header, education and
+ * The tailored CV document for tailor-api-tex: the header, education and
  * languages as the master CV has them (`cvFrame`), the CV title (`title.ts`) as
  * the headline (Work Finder), the base CV's stack line, the composed summary, jobs and skills as the
  * fit state has them.

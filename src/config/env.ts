@@ -68,12 +68,12 @@ export const envSchema = baseEnvSchema
         /** The model that writes a pack (the texts and the form answers) and its effort. */
         LLM_PACK_MODEL: z.string().min(1).max(100).default('claude-sonnet-5-5'),
         LLM_PACK_EFFORT: z.string().min(1).max(20).default('low'),
-        /** tailor-tex, the PDF tool, with its INTERNAL_API_TOKEN. */
-        TEX_URL: z.url().default('http://tailor-tex.prod.svc'),
+        /** tailor-api-tex, the PDF tool, with its INTERNAL_API_TOKEN. */
+        TEX_URL: z.url().default('http://tailor-api-tex.prod.svc'),
         TEX_TOKEN: z.string().min(32, {
-            error: 'at least 32 characters (the INTERNAL_API_TOKEN of tailor-tex)',
+            error: 'at least 32 characters (the INTERNAL_API_TOKEN of tailor-api-tex)',
         }),
-        /** Builds this pod sends tailor-tex at once: tailor-tex has 2 slots and answers 429 to a third (D-133). */
+        /** Builds this pod sends tailor-api-tex at once: tailor-api-tex has 2 slots and answers 429 to a third (D-133). */
         TEX_CONCURRENCY: z.coerce.number().int().min(1).max(8).default(2),
         /** Where CV files live: `s3` (Cloudflare R2 in prod) or `local` (a folder; stands and tests only). */
         STORAGE_DRIVER: z.enum(storageDrivers).default('s3'),
