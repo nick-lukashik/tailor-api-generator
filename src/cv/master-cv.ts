@@ -53,7 +53,7 @@ const LANGUAGE_LEVELS: Record<ProfileDocument['languages'][number]['level'], str
     none: '',
 }
 
-/** Bullet ids are the measured blocks of tailor-tex (`bullet:<id>`), at most 40 characters. */
+/** Bullet ids are the measured blocks of tailor-api-tex (`bullet:<id>`), at most 40 characters. */
 export const BULLET_ID_MAX = 40
 
 /** The name in English (CVs are English only, D-99), else the first one given. */
@@ -223,7 +223,7 @@ export function cvLocation({ city, country, timezone }: ProfileDocument['person'
 }
 
 /**
- * The master CV document for tailor-tex: the base CV the person built
+ * The master CV document for tailor-api-tex: the base CV the person built
  * (D-162), its parts falling back to the profile. Pure and deterministic;
  * texts are the person's own, as written. Counts are cut to the template's limits;
  * a missing or too long value is left for `masterCvIssues` to report.
@@ -309,7 +309,7 @@ const PROFILE_SOURCE: Record<keyof CvDocument, string> = {
 }
 
 /**
- * What keeps a document from tailor-tex (its schema): each issue at the
+ * What keeps a document from tailor-api-tex (its schema): each issue at the
  * profile section it comes from, with the CV field in the message. Empty when
  * the document can be sent.
  */

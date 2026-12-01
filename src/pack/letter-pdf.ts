@@ -5,7 +5,7 @@ import { PDFDocument, type PDFFont, rgb } from 'pdf-lib'
 
 /*
  * The cover letter as a one-page PDF for the upload fields of a form (D-154).
- * tailor-tex builds only CV documents (a letter has no jobs or skills) and
+ * tailor-api-tex builds only CV documents (a letter has no jobs or skills) and
  * stays as it is (D-133), so the letter is laid out here with pdf-lib and IBM
  * Plex Sans (OFL, `assets/fonts`, the CV's own font): the name, a line of
  * contacts, the letter's paragraphs. A text longer than a page goes on to a

@@ -1,10 +1,10 @@
 import { z } from 'zod'
 
 /**
- * The request body of tailor-tex: the CV as data for its "Minimal violet"
- * template. A copy of `cvDocumentSchema` in tailor-tex `src/cv/cv.schemas.ts`
+ * The request body of tailor-api-tex: the CV as data for its "Minimal violet"
+ * template. A copy of `cvDocumentSchema` in tailor-api-tex `src/cv/cv.schemas.ts`
  * (keep them equal), so a document is checked here before a build. Bullet and
- * summary text may hold `**…**` spans, printed highlighted; tailor-tex escapes
+ * summary text may hold `**…**` spans, printed highlighted; tailor-api-tex escapes
  * everything else, so callers never send LaTeX.
  */
 export const cvDocumentSchema = z
@@ -90,7 +90,7 @@ export const cvTemplates = [
 export type CvTemplate = (typeof cvTemplates)[number]
 
 /**
- * What tailor-tex `POST /api/v1/cv/measure` returns: a build without the PDF,
+ * What tailor-api-tex `POST /api/v1/cv/measure` returns: a build without the PDF,
  * for the fitting loop. A copy of its `cvMeasurementSchema`; read loosely, so
  * a field it adds later does not break this side.
  */

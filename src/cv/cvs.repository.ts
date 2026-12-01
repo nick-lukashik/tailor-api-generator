@@ -109,7 +109,7 @@ export class CvsRepository {
             .where(eq(cvs.id, id))
     }
 
-    /** A round of the bullet check is in (or every round: `done`, then the rest is code and tailor-tex). */
+    /** A round of the bullet check is in (or every round: `done`, then the rest is code and tailor-api-tex). */
     async checked(id: string, report: CvReport, done: boolean) {
         await this.db
             .update(cvs)

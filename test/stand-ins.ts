@@ -282,7 +282,7 @@ type TexReply = {
 }
 
 /**
- * A stand-in for tailor-tex: `POST /api/v1/cv/measure` and `/render` behind
+ * A stand-in for tailor-api-tex: `POST /api/v1/cv/measure` and `/render` behind
  * the service token, with its 2 build slots (a third build at once is a 429);
  * `answer` sets what the next builds get, `slow` holds each build that long.
  */

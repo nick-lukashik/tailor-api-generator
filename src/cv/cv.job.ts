@@ -23,7 +23,7 @@ import { type Completion, classifyJobError, LlmCallError, readCompletion } from 
 import { MatchesRepository } from '../match/matches.repository.js'
 import { FileStorage, StorageError } from '../storage/file-storage.js'
 import type { CvDocument, CvMeasurement } from '../tex/cv-document.js'
-import { TailorTexClient } from '../tex/tailor-tex.client.js'
+import { TailorTexClient } from '../tex/tailor-api-tex.client.js'
 import { checkOutcome, toCheck, toRecheck } from './bullet-check.js'
 import { cvFailedV1, cvReadyV1 } from './cv.events.js'
 import { CHECK_SYSTEM_PROMPT, checkUserMessage, compositionSystemPrompt } from './cv.prompts.js'
@@ -45,14 +45,14 @@ const reportOf = (check: CvReport['check']): CvReport => ({
 
 export const CV_QUEUE = 'generator.cv'
 
-/** CVs a pod makes at once: each mostly waits for the gateway; tailor-tex builds queue in the client (D-133). */
+/** CVs a pod makes at once: each mostly waits for the gateway; tailor-api-tex builds queue in the client (D-133). */
 export const CV_CONCURRENCY = 4
 
 const TEMPLATE = 'minimal-violet'
 const POLL_MS = 2_000
 /** One run waits this long for the model, then hands the job back (it picks up the same gateway job). */
 const WAIT_MS = 9 * 60_000
-/** The wait for the model, the fit's builds (each waiting for a slot of tailor-tex) and the upload. */
+/** The wait for the model, the fit's builds (each waiting for a slot of tailor-api-tex) and the upload. */
 const EXPIRE_SECONDS = 25 * 60
 const RETRY_LIMIT = 5
 
@@ -73,7 +73,7 @@ export class CvStepError extends Error {
     }
 }
 
-/** A failure of tailor-tex as a short code: busy, down or slow is retried, a document it cannot build is not. */
+/** A failure of tailor-api-tex as a short code: busy, down or slow is retried, a document it cannot build is not. */
 function texFailure(error: unknown): never {
     if (error instanceof AppError) {
         if (error.code === 'TIMEOUT') throw new CvStepError('tex_timeout', true)
@@ -103,7 +103,7 @@ const sleep = (ms: number, signal: AbortSignal) =>
  * follows (this service), the vacancy (tailor-api-catalog), the person's
  * current profile (tailor-api-profile); the plan by code (`cv-plan.ts`); one
  * model call through the gateway's jobs for the bullets and the summary (none
- * for a general vacancy); the fit to the pages and the PDF in tailor-tex; the
+ * for a general vacancy); the fit to the pages and the PDF in tailor-api-tex; the
  * file in storage. The version and `generator.cv.ready.v1` (or `failed`)
  * commit together. A repeated run continues where the last one stopped: the
  * gateway job and the model's answer are on the row.

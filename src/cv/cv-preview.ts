@@ -12,7 +12,7 @@ const PREVIEW_TIMEOUT_MS = 20_000
 
 /**
  * Page 1 of a PDF as a PNG about 1200 px wide, through poppler's `pdftoppm`
- * (in the image, D-154: tailor-tex stays as it is). Files go to a temporary
+ * (in the image, D-154: tailor-api-tex stays as it is). Files go to a temporary
  * folder under /tmp, removed after.
  */
 export async function pdfPreview(pdf: Buffer, pdftoppm = 'pdftoppm'): Promise<Buffer> {
